@@ -14,7 +14,7 @@ export function DistributionChart({ data, color = "#4f46e5" }: { data: { label: 
         <XAxis dataKey="label" tick={{ fontSize: 10 }} interval={0} angle={-25} textAnchor="end" height={48} />
         <YAxis tick={{ fontSize: 10 }} allowDecimals={false} />
         <Tooltip />
-        <Bar dataKey="count" fill={color} radius={[3, 3, 0, 0]} />
+        <Bar dataKey="count" fill={color} radius={[3, 3, 0, 0]} isAnimationActive={false} />
       </BarChart>
     </ResponsiveContainer>
   );
@@ -29,7 +29,7 @@ export function RetentionCurveChart({ data, variants }: { data: RetentionPoint[]
         <Tooltip formatter={(v: number) => `${(v * 100).toFixed(1)}%`} labelFormatter={(d) => `Day ${d}`} />
         <Legend />
         {variants.map((v, i) => (
-          <Line key={v.strategyId} type="monotone" dataKey={v.strategyId} name={v.label} stroke={COLORS[i % COLORS.length]} strokeWidth={2} dot={false} />
+          <Line key={v.strategyId} type="monotone" dataKey={v.strategyId} name={v.label} stroke={COLORS[i % COLORS.length]} strokeWidth={2} dot={false} isAnimationActive={false} />
         ))}
       </LineChart>
     </ResponsiveContainer>
@@ -48,7 +48,7 @@ export function ImprovementChart({ history }: { history: GenerationOutcome[] }) 
         <XAxis dataKey="generation" tick={{ fontSize: 11 }} tickFormatter={(g) => `gen ${g}`} />
         <YAxis domain={[0, 1]} tick={{ fontSize: 11 }} />
         <Tooltip />
-        <Area type="monotone" dataKey="best" stroke="#4f46e5" fill="#4f46e5" fillOpacity={0.15} strokeWidth={2} />
+        <Area type="monotone" dataKey="best" stroke="#4f46e5" fill="#4f46e5" fillOpacity={0.15} strokeWidth={2} isAnimationActive={false} />
       </AreaChart>
     </ResponsiveContainer>
   );
@@ -62,8 +62,8 @@ export function GapChart({ data }: { data: { samples: number; calibrated: number
         <YAxis tick={{ fontSize: 11 }} tickFormatter={(v) => `${(v * 100).toFixed(0)}%`} />
         <Tooltip formatter={(v: number) => `${(v * 100).toFixed(2)}%`} />
         <Legend />
-        <Line type="monotone" dataKey="uncalibrated" name="Uncalibrated gap" stroke="#e8590c" strokeDasharray="4 4" dot={false} />
-        <Line type="monotone" dataKey="calibrated" name="Calibrated gap" stroke="#4f46e5" strokeWidth={2} dot={false} />
+        <Line type="monotone" dataKey="uncalibrated" name="Uncalibrated gap" stroke="#e8590c" strokeDasharray="4 4" dot={false} isAnimationActive={false} />
+        <Line type="monotone" dataKey="calibrated" name="Calibrated gap" stroke="#4f46e5" strokeWidth={2} dot={false} isAnimationActive={false} />
         <ReferenceLine y={0} stroke="#d4d4d4" />
       </LineChart>
     </ResponsiveContainer>
