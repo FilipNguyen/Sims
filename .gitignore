@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Virtual envs
+.venv/
+venv/
+
+# Secrets / local config
+.env
+
+# Run artifacts
+out/
+runs/
+
+# Tooling
+.pytest_cache/
+.ruff_cache/
+.DS_Store
+
+# Claude Code — personal/local only (team .claude/settings.json stays tracked)
+.claude/settings.local.json

@@ -1,0 +1,10 @@
+{
+  "title": "Always-Online Backlash",
+  "seed": "Northwind Games, beloved for its single-player RPGs, announces that its next flagship title will require a constant internet connection ('always-online') even for solo play, citing anti-piracy and 'live content'. Pre-orders are already open.",
+  "question": "Over the next two weeks, how will the player community and pre-order numbers respond, and is Northwind likely to walk the policy back?",
+  "agents": 6,
+  "rounds": 5,
+  "injections": {
+    "3": "A leaked internal memo suggests the always-online requirement is mainly to collect player telemetry for ad targeting."
+  }
+}
