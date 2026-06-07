@@ -20,7 +20,7 @@ export async function POST(req: Request) {
   const agents = generateAgents(agentCount, scenario);
   const out = runTest(scenario, agents, days, "run");
   saveRun({ result: out.result, viz: out.viz, agents });
-  return NextResponse.json(out);
+  return NextResponse.json({ ...out, agents });
 }
 
 export async function GET() {

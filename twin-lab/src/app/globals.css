@@ -53,3 +53,15 @@ body {
   50% { filter: drop-shadow(0 0 6px rgba(79, 70, 229, 0.95)); }
 }
 .phone-on { animation: glowPulse 1.6s ease-in-out infinite; }
+
+/* tiled grass scene (Pokémon-ish) */
+.grass {
+  background-color: #7ec85f;
+  background-image:
+    linear-gradient(0deg, rgba(0, 0, 0, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0, 0, 0, 0.04) 1px, transparent 1px),
+    radial-gradient(rgba(255, 255, 255, 0.18) 1.2px, transparent 1.4px),
+    radial-gradient(rgba(20, 83, 45, 0.12) 1.2px, transparent 1.4px);
+  background-size: 24px 24px, 24px 24px, 16px 16px, 26px 26px;
+  background-position: 0 0, 0 0, 0 0, 8px 8px;
+}

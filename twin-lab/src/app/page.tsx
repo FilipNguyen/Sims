@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import type { TestResult, AgentViz, Example } from "@/lib/types";
-import { SimStage, type RunData } from "@/components/sim-stage";
+import { Village, type RunData } from "@/components/village";
 import { RetentionCurve } from "@/components/charts";
 import { Card, CardBody, CardHeader, CardTitle, Button, Field, Select, Badge } from "@/components/ui";
 import { pct } from "@/lib/ui";
@@ -120,8 +120,8 @@ export default function SimulatorPage() {
       {/* animated stage */}
       {run && (
         <Card>
-          <CardHeader><CardTitle>Live simulation · {run.result.days} days compressed</CardTitle></CardHeader>
-          <CardBody><SimStage run={run} /></CardBody>
+          <CardHeader><CardTitle>A day in the life · {run.result.days} days compressed</CardTitle></CardHeader>
+          <CardBody><Village run={run} /></CardBody>
         </Card>
       )}
 
