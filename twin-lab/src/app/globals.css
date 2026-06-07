@@ -6,22 +6,37 @@
   color-scheme: dark;
 }
 
-body {
-  @apply text-zinc-100 antialiased;
-  background: #08090c;
+html {
+  scroll-behavior: smooth;
 }
 
-/* fixed atmospheric background: gradient glow + faint grid, masked at the top */
+body {
+  @apply text-stone-100 antialiased;
+  background: #0b0a07;
+  /* native SF on macOS → that crisp, well-rendered Apple feel */
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, "Segoe UI", Roboto, sans-serif;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  letter-spacing: -0.011em; /* subtle Apple-style optical tightening */
+}
+
+/* tighter tracking on display text, the way SF Pro Display is optically set */
+h1, h2, h3 {
+  letter-spacing: -0.02em;
+}
+
+/* fixed atmospheric background: warm gold glow + faint grid, masked at the top */
 .bg-atmos {
   position: fixed;
   inset: 0;
   z-index: -1;
   background:
-    radial-gradient(60% 50% at 50% 0%, rgba(124, 109, 242, 0.16), transparent 70%),
-    radial-gradient(45% 40% at 85% 12%, rgba(255, 122, 23, 0.07), transparent 70%),
-    linear-gradient(to right, rgba(255, 255, 255, 0.02) 1px, transparent 1px) 0 0 / 56px 56px,
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.02) 1px, transparent 1px) 0 0 / 56px 56px,
-    #08090c;
+    radial-gradient(60% 50% at 50% 0%, rgba(217, 164, 65, 0.14), transparent 70%),
+    radial-gradient(45% 40% at 85% 12%, rgba(150, 110, 60, 0.08), transparent 70%),
+    linear-gradient(to right, rgba(255, 246, 224, 0.022) 1px, transparent 1px) 0 0 / 56px 56px,
+    linear-gradient(to bottom, rgba(255, 246, 224, 0.022) 1px, transparent 1px) 0 0 / 56px 56px,
+    #0b0a07;
   -webkit-mask: radial-gradient(130% 90% at 50% 0%, #000 55%, transparent);
   mask: radial-gradient(130% 90% at 50% 0%, #000 55%, transparent);
 }
@@ -30,7 +45,7 @@ body {
   font-variant-numeric: tabular-nums;
 }
 .text-gradient {
-  @apply bg-gradient-to-r from-indigo-400 via-violet-400 to-orange-400 bg-clip-text text-transparent;
+  @apply bg-gradient-to-r from-amber-100 via-amber-400 to-amber-700 bg-clip-text text-transparent;
 }
 
 /* notification toast pop (used in life-cells) */
@@ -40,3 +55,54 @@ body {
   100% { transform: scale(1); opacity: 1; }
 }
 .sprite-pop { animation: popIn 0.4s ease-out; }
+
+/* results / preview reveal */
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.fade-up { animation: fadeUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+/* live-AI status dot */
+@keyframes ping2 {
+  0% { transform: scale(0.9); opacity: 0.7; }
+  75%, 100% { transform: scale(2.2); opacity: 0; }
+}
+.dot-live { position: relative; }
+.dot-live::after {
+  content: ""; position: absolute; inset: 0; border-radius: 9999px;
+  background: currentColor; animation: ping2 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+/* card hover — subtle lift with Apple-style easing (opt-in via .glow) */
+.glow { transition: border-color 0.28s, box-shadow 0.28s, transform 0.28s; transition-timing-function: cubic-bezier(0.32, 0.72, 0, 1); }
+.glow:hover {
+  transform: translateY(-2px);
+  border-color: rgba(217, 164, 65, 0.28);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 18px 44px -22px rgba(217, 164, 65, 0.28);
+}
+
+/* subtle gradient hairline border for the "hero" variant surfaces */
+.grad-border {
+  position: relative;
+  background:
+    linear-gradient(#100d08, #100d08) padding-box,
+    linear-gradient(135deg, rgba(230, 193, 120, 0.55), rgba(217, 164, 65, 0.3), rgba(138, 106, 58, 0.45)) border-box;
+  border: 1px solid transparent;
+}
+
+/* continuous "life" on the pixel agents so they never look frozen between hour-ticks */
+@keyframes charBob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-0.7px); }
+}
+@keyframes charBreathe {
+  0%, 100% { transform: scaleY(1); }
+  50% { transform: scaleY(0.965); }
+}
+.char-bob, .char-breathe { transform-box: fill-box; transform-origin: 50% 100%; will-change: transform; }
+.char-bob { animation: charBob 2.4s ease-in-out infinite; }
+.char-breathe { animation: charBreathe 3.8s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .char-bob, .char-breathe { animation: none; }
+}

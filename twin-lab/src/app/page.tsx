@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { TestResult, Example } from "@/lib/types";
 import { AgentCells, type RunData } from "@/components/cells";
 import { EngagementCurve } from "@/components/charts";
@@ -9,17 +9,153 @@ import { pct } from "@/lib/ui";
 const DEFAULT_SCENARIO =
   "Our users chat with a wellness, mental-health & astrology companion. We believe notifications that reference what each person actually shared — a breakup, a rough week, a big decision — and that arrive when they're actually free (not mid-commute) will pull them back into conversation, versus generic 9am reminders.";
 
+interface PreviewData {
+  llm: boolean;
+  model: string;
+  agent: {
+    name: string; age: number; topic: string; label: string; chatLine: string;
+    livesIn: string; occupation: string; sign: string;
+    relationship: { status: string; partner?: string };
+    bestFriend: string; family: string; savedFacts: string[];
+    usagePattern: string; monthsOnApp: number; messagesSaved: number;
+  };
+  control: { body: string; hourLabel: string };
+  variant: { body: string; hourLabel: string; aiWritten: boolean };
+  followup: { body: string; hourLabel: string; aiWritten: boolean };
+}
+
+/* ----- layout primitives (local — this page is the only consumer) ----- */
+
+function Step({ n, title, desc, last, children }: { n: number; title: string; desc?: string; last?: boolean; children: React.ReactNode }) {
+  return (
+    <section className="relative pl-11 sm:pl-14">
+      <div className="absolute left-0 top-0 flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-amber-300 to-amber-600 text-sm font-semibold text-stone-900 shadow-[0_0_22px_-4px_rgba(217,164,65,0.85)] sm:h-9 sm:w-9">{n}</div>
+      {!last && <div className="absolute left-4 top-10 -bottom-6 w-px bg-gradient-to-b from-amber-200/20 to-transparent sm:left-[18px]" />}
+      <div className="mb-3">
+        <h2 className="text-lg font-semibold tracking-tight text-stone-100">{title}</h2>
+        {desc && <p className="mt-0.5 text-sm text-stone-500">{desc}</p>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+// claude-haiku-4-5 → "Claude Haiku 4.5"
+function fmtModel(m: string) {
+  const parts = m.replace(/^claude-/, "").split("-");
+  const tier = parts.shift() ?? "";
+  const ver = parts.join(".");
+  return `Claude ${tier.charAt(0).toUpperCase()}${tier.slice(1)}${ver ? ` ${ver}` : ""}`;
+}
+
+function StatusPill({ status }: { status: { llm: boolean; model: string } | null }) {
+  if (!status) return <span className="h-7 w-36 animate-pulse rounded-full bg-white/5" />;
+  const live = status.llm;
+  return (
+    <span className={`inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-3 py-1 text-xs font-medium ${live ? "border-amber-400/30 bg-amber-500/10 text-amber-200" : "border-stone-500/30 bg-stone-500/10 text-stone-400"}`}>
+      <span className={`dot-live inline-block h-1.5 w-1.5 rounded-full ${live ? "text-amber-400 bg-amber-400" : "bg-stone-400"}`} />
+      {live ? <>Live · {fmtModel(status.model)}</> : "Template mode · no API key"}
+    </span>
+  );
+}
+
+/* ----- step 2: the design / preview card ----- */
+
+function NotifColumn({ tone, kicker, time, body, outcome, loading, badge }: { tone: "control" | "variant"; kicker: string; time: string; body: string; outcome: React.ReactNode; loading?: boolean; badge?: React.ReactNode }) {
+  const v = tone === "variant";
+  return (
+    <div className={`rounded-xl border p-3 ${v ? "border-amber-400/30 bg-amber-500/[0.08]" : "border-white/10 bg-white/[0.02]"}`}>
+      <div className="flex items-center justify-between gap-2">
+        <div className={`text-[10px] font-semibold uppercase tracking-wide ${v ? "text-amber-300" : "text-stone-500"}`}>{kicker}</div>
+        {badge}
+      </div>
+      <div className={`mt-1 text-[11px] ${v ? "text-amber-300/80" : "text-stone-400/80"}`}>{time}</div>
+      <div className={`mt-2 min-h-[3.5rem] rounded-lg p-2.5 text-sm ${v ? "bg-[#100d08] text-stone-100 shadow-[inset_0_0_0_1px_rgba(217,164,65,0.25)]" : "bg-black/20 text-stone-300"}`}>
+        {loading ? <span className="inline-flex items-center gap-2 text-stone-500"><span className="h-3 w-3 animate-spin rounded-full border-2 border-amber-400/40 border-t-amber-300" /> Claude is writing…</span> : body}
+      </div>
+      <div className="mt-1.5 text-[11px] font-medium">{outcome}</div>
+    </div>
+  );
+}
+
+function DesignPreview({ data, loading, onAnother }: { data: PreviewData | null; loading: boolean; onAnother: () => void }) {
+  const a = data?.agent;
+  return (
+    <Card className="glow overflow-hidden">
+      <CardBody className="space-y-4 pt-4">
+        {/* who we're reaching */}
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm font-semibold text-stone-100">{a ? `${a.name}, ${a.age}` : "…"}</span>
+              {a && <Badge className="border-amber-400/20 bg-amber-500/10 text-amber-300">{a.label}</Badge>}
+              {a && <span className="text-xs text-stone-500">· usually active {a.usagePattern.replace("_", " ")}</span>}
+            </div>
+            {a && (
+              <div className="mt-1 text-xs text-stone-500">
+                {a.livesIn} · {a.occupation} · {a.sign} · {a.relationship.status}{a.relationship.partner ? ` (${a.relationship.partner})` : ""} · {a.monthsOnApp}mo on app · {a.messagesSaved.toLocaleString()} msgs
+              </div>
+            )}
+          </div>
+          <Button variant="outline" onClick={onAnother} disabled={loading} className="h-8 shrink-0 px-3 text-xs">↻ Try another user</Button>
+        </div>
+
+        {a && (
+          <div className="flex flex-wrap gap-1.5">
+            {a.savedFacts.slice(0, 4).map((f) => (
+              <span key={f} className="rounded-md border border-white/10 bg-white/5 px-2 py-0.5 text-[11px] text-stone-400">{f}</span>
+            ))}
+          </div>
+        )}
+        {a && <div className="rounded-md bg-white/5 p-2 text-xs italic text-stone-400">“{a.chatLine}”</div>}
+
+        {/* the A/B on this one person */}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <NotifColumn
+            tone="control"
+            kicker="Generic blast · what most apps send"
+            time={`${data?.control.hourLabel ?? "9am"} · everyone, mid-commute`}
+            body={data?.control.body ?? "Don't break your streak!"}
+            outcome={<span className="text-stone-500">😴 glanced at lock screen → ignored</span>}
+          />
+          <NotifColumn
+            tone="variant"
+            kicker="Contextual + well-timed · Retention Lab"
+            time={`${data?.variant.hourLabel ?? "8pm"} · when ${a?.name ? `${a.name}'s` : "they're"} actually free`}
+            body={data?.variant.body ?? ""}
+            loading={loading}
+            badge={data?.variant.aiWritten ? <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-semibold text-amber-200">✨ written live by Claude</span> : undefined}
+            outcome={<span className="text-amber-300">💬 opened & replied within minutes</span>}
+          />
+        </div>
+
+        {/* the intelligent timed follow-up */}
+        <div className="rounded-xl border border-amber-700/25 bg-amber-900/[0.12] p-3">
+          <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-wide text-amber-400/90">
+            <span>＋2h later · intelligent follow-up</span>
+            {data?.followup.aiWritten && <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] text-amber-200">✨ Claude</span>}
+          </div>
+          <div className="mt-1.5 text-sm text-stone-200">{loading ? <span className="text-stone-500">…</span> : `💬 ${data?.followup.body ?? ""}`}</div>
+          <div className="mt-1 text-[11px] text-stone-500">Only the smart app remembers to check back on what they were going through.</div>
+        </div>
+      </CardBody>
+    </Card>
+  );
+}
+
+/* ----- results ----- */
+
 function KpiCompare({ label, variant, control, fmt }: { label: string; variant: number; control: number; fmt: (x: number) => string }) {
   const lift = control > 0 ? ((variant - control) / control) * 100 : 100;
   return (
-    <Card>
+    <Card className="glow">
       <CardBody className="pt-4">
-        <div className="text-xs uppercase tracking-wide text-zinc-500">{label}</div>
+        <div className="text-xs uppercase tracking-wide text-stone-500">{label}</div>
         <div className="mt-1 flex items-end gap-2">
-          <span className="text-2xl font-semibold tnum text-indigo-300">{fmt(variant)}</span>
-          <span className="text-sm tnum text-orange-400">vs {fmt(control)}</span>
+          <span className="text-2xl font-semibold tnum text-amber-300">{fmt(variant)}</span>
+          <span className="text-sm tnum text-stone-500">vs {fmt(control)}</span>
         </div>
-        <div className="text-xs font-medium text-emerald-400">▲ {lift.toFixed(0)}% lift</div>
+        <div className="text-xs font-medium text-amber-400">▲ {lift.toFixed(0)}% lift</div>
       </CardBody>
     </Card>
   );
@@ -27,24 +163,24 @@ function KpiCompare({ label, variant, control, fmt }: { label: string; variant: 
 
 function ExampleCard({ ex }: { ex: Example }) {
   return (
-    <Card>
+    <Card className="glow">
       <CardBody className="space-y-2 pt-4">
         <div className="flex items-center gap-2">
-          <Badge className="border-indigo-400/20 bg-indigo-500/10 text-indigo-300">{ex.topic.replace("_", " ")}</Badge>
-          <span className="text-sm font-semibold text-zinc-100">{ex.name}</span>
-          <span className="text-xs text-zinc-500">· {ex.label} · active {ex.usagePattern.replace("_", " ")}</span>
+          <Badge className="border-amber-400/20 bg-amber-500/10 text-amber-300">{ex.topic.replace("_", " ")}</Badge>
+          <span className="text-sm font-semibold text-stone-100">{ex.name}</span>
+          <span className="text-xs text-stone-500">· {ex.label}</span>
         </div>
-        <div className="rounded-md bg-white/5 p-2 text-xs italic text-zinc-400">“{ex.chatLine}”</div>
+        <div className="rounded-md bg-white/5 p-2 text-xs italic text-stone-400">“{ex.chatLine}”</div>
         <div className="grid gap-2 sm:grid-cols-2">
-          <div className="rounded-md border border-orange-400/25 bg-orange-500/5 p-2">
-            <div className="text-[10px] font-semibold uppercase tracking-wide text-orange-400">Control · 9:00 (mid-commute)</div>
-            <div className="mt-0.5 text-xs text-zinc-300">{ex.control.body}</div>
-            <div className="mt-1 text-[11px] text-zinc-500">{ex.controlReengaged ? "opened it" : "😴 ignored → drifted off"}</div>
+          <div className="rounded-md border border-white/10 bg-white/[0.02] p-2">
+            <div className="text-[10px] font-semibold uppercase tracking-wide text-stone-500">Control · 9am</div>
+            <div className="mt-0.5 text-xs text-stone-400">{ex.control.body}</div>
+            <div className="mt-1 text-[11px] text-stone-500">{ex.controlReengaged ? "opened it" : "😴 ignored → drifted off"}</div>
           </div>
-          <div className="rounded-md border border-indigo-400/25 bg-indigo-500/10 p-2">
-            <div className="text-[10px] font-semibold uppercase tracking-wide text-indigo-300">Variant · {ex.variant.hourLocal}:00 (free){ex.aiWritten ? " · ✨ AI-written" : ""}</div>
-            <div className="mt-0.5 text-xs text-zinc-200">{ex.variant.body}</div>
-            <div className="mt-1 text-[11px] font-medium text-emerald-400">{ex.variantReplied ? "💬 picked up & replied" : ex.variantReengaged ? "re-engaged" : "delivered"}</div>
+          <div className="rounded-md border border-amber-400/25 bg-amber-500/[0.08] p-2">
+            <div className="text-[10px] font-semibold uppercase tracking-wide text-amber-300">Variant · {ex.variant.hourLocal}:00{ex.aiWritten ? " · ✨ AI" : ""}</div>
+            <div className="mt-0.5 text-xs text-stone-200">{ex.variant.body}</div>
+            <div className="mt-1 text-[11px] font-medium text-amber-300">{ex.variantReplied ? "💬 picked up & replied" : ex.variantReengaged ? "re-engaged" : "delivered"}</div>
           </div>
         </div>
       </CardBody>
@@ -52,110 +188,158 @@ function ExampleCard({ ex }: { ex: Example }) {
   );
 }
 
+/* ----- page ----- */
+
 export default function SimulatorPage() {
   const [scenario, setScenario] = useState(DEFAULT_SCENARIO);
   const [agentCount, setAgentCount] = useState(50);
+  const [status, setStatus] = useState<{ llm: boolean; model: string } | null>(null);
+  const [preview, setPreview] = useState<PreviewData | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [seed, setSeed] = useState(0);
   const [run, setRun] = useState<RunData | null>(null);
   const [loading, setLoading] = useState(false);
+  const resultsRef = useRef<HTMLDivElement>(null);
+
+  async function loadPreview(nextSeed: number) {
+    setPreviewLoading(true);
+    setSeed(nextSeed);
+    try {
+      const r = await fetch("/api/preview", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ scenario, seed: nextSeed }),
+      });
+      setPreview(await r.json());
+    } finally {
+      setPreviewLoading(false);
+    }
+  }
+
+  // on mount: read live-AI status + load one live preview so step 2 is never empty
+  useEffect(() => {
+    fetch("/api/status").then((r) => r.json()).then(setStatus).catch(() => {});
+    loadPreview(0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function fire() {
     setLoading(true);
-    const r = await fetch("/api/run", {
-      method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ scenario, agentCount }),
-    });
-    setRun(await r.json());
-    setLoading(false);
+    try {
+      const r = await fetch("/api/run", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ scenario, agentCount }),
+      });
+      setRun(await r.json());
+      setTimeout(() => resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
+    } finally {
+      setLoading(false);
+    }
   }
 
   const result: TestResult | undefined = run?.result;
 
   return (
-    <main className="mx-auto max-w-6xl space-y-6 p-6">
-      <header className="space-y-2">
-        <h1 className="text-3xl font-semibold tracking-tight text-zinc-50">Test <span className="text-gradient">retention</span> before you ship</h1>
-        <p className="max-w-3xl text-sm text-zinc-400">Spawn your user base as agents with real identities and daily routines, design a smarter notification, and A/B it for retention in seconds. Notifications are just one tool — retention is the game.</p>
-        <div className="flex flex-wrap gap-2 text-xs">
-          <span className="rounded-full border border-indigo-400/20 bg-indigo-500/10 px-2.5 py-1 font-medium text-indigo-300">1 · Build your users</span>
-          <span className="rounded-full border border-violet-400/20 bg-violet-500/10 px-2.5 py-1 font-medium text-violet-300">2 · Design the notification</span>
-          <span className="rounded-full border border-emerald-400/20 bg-emerald-500/10 px-2.5 py-1 font-medium text-emerald-300">3 · A/B for retention</span>
+    <main className="mx-auto max-w-[1900px] space-y-12 px-5 py-8 md:px-8 lg:px-14 xl:px-20">
+      {/* hero */}
+      <header className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <h1 className="text-3xl font-semibold tracking-tight text-stone-50 sm:text-4xl">Test <span className="text-gradient">retention</span> before you ship</h1>
+          <StatusPill status={status} />
         </div>
+        <p className="max-w-3xl text-sm text-stone-400">
+          Spawn your user base as agents with real identities and daily routines, design a smarter notification,
+          and A/B it for retention in seconds. Notifications are just one lever — <span className="text-stone-200">retention is the game.</span>
+        </p>
       </header>
 
-      <Card>
-        <CardBody className="space-y-4 pt-4">
-          <Field label="Scenario">
-            <textarea value={scenario} onChange={(e) => setScenario(e.target.value)} rows={3}
-              className="w-full rounded-lg border border-white/10 bg-white/5 p-2 text-sm text-zinc-200 focus:outline-none focus:ring-2 focus:ring-[#7c6df2]/60" />
-          </Field>
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="rounded-lg border border-orange-400/25 bg-orange-500/5 p-3">
-              <div className="text-xs font-semibold uppercase tracking-wide text-orange-400">Control — what most apps do</div>
-              <div className="mt-1 text-sm text-zinc-300">Generic & scheduled. Everyone gets “Don’t break your streak!” at 9am.</div>
-            </div>
-            <div className="rounded-lg border border-indigo-400/25 bg-indigo-500/10 p-3">
-              <div className="text-xs font-semibold uppercase tracking-wide text-indigo-300">Variant — what we’re testing</div>
-              <div className="mt-1 text-sm text-zinc-200">Contextual & well-timed. References their situation, sent when they’re actually free.</div>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-end gap-4">
-            <div className="text-xs text-zinc-500">
-              <div className="mb-1 font-semibold uppercase tracking-wide">KPIs tracked</div>
-              <div className="flex flex-wrap gap-1">
-                {["Re-engagement", "Right-time delivery", "Conversations", "Sessions"].map((k) => <Badge key={k}>{k}</Badge>)}
-              </div>
-            </div>
-            <Field label="Agents">
-              <Select value={String(agentCount)} onChange={(e) => setAgentCount(Number(e.target.value))} className="w-28">
-                {[25, 50, 100, 150].map((n) => <option key={n} value={n}>{n} agents</option>)}
-              </Select>
-            </Field>
-            <Button onClick={fire} disabled={loading}>{loading ? "Spawning…" : `▶ Spawn ${agentCount} agents & run`}</Button>
-          </div>
-        </CardBody>
-      </Card>
-
-      {run && (
-        <Card>
-          <CardHeader><CardTitle>A day in the life · {run.result.hours} hours compressed</CardTitle></CardHeader>
-          <CardBody><AgentCells run={run} /></CardBody>
-        </Card>
-      )}
-
-      {result && (
-        <div className="space-y-4">
-          <Card className={result.winner === "variant" ? "border-emerald-400/30" : ""}>
+      <div className="space-y-10">
+        {/* 1 — build the users */}
+        <Step n={1} title="Build your user base" desc="Describe who uses your app. Each becomes an agent with a full identity, chat history, and a 48-hour daily routine.">
+          <Card>
             <CardBody className="pt-4">
-              <div className="text-lg font-semibold text-zinc-50">
-                {result.winner === "variant" ? "Right time + right message won 🎉" : "No clear winner"}
-              </div>
-              <div className="text-sm text-zinc-400">
-                +{result.reEngageLiftPct.toFixed(0)}% re-engagement and +{result.conversationLiftPct.toFixed(0)}% more conversations vs generic 9am pings
-                {" · "}p={result.pValueReengage.toFixed(4)} {result.significant ? "(significant)" : "(not significant)"} across {result.agentCount} agents over {result.hours}h.
+              <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
+                <Field label="Scenario">
+                  <textarea value={scenario} onChange={(e) => setScenario(e.target.value)}
+                    className="h-full min-h-[150px] w-full resize-none rounded-xl border border-white/10 bg-black/20 p-3 text-sm leading-relaxed text-stone-200 transition-colors focus:border-amber-400/40 focus:outline-none focus:ring-2 focus:ring-[#d9a441]/40" />
+                </Field>
+                <div className="flex flex-col gap-4">
+                  <Field label="How many users">
+                    <Select value={String(agentCount)} onChange={(e) => setAgentCount(Number(e.target.value))} className="w-full">
+                      {[25, 50, 100, 150].map((n) => <option key={n} value={n}>{n} agents</option>)}
+                    </Select>
+                  </Field>
+                  <p className="text-xs leading-relaxed text-stone-500">Tweak the scenario, then preview the notification it produces on a real person — before committing to the full 50-agent run.</p>
+                </div>
               </div>
             </CardBody>
           </Card>
+        </Step>
 
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <KpiCompare label="Re-engagement" variant={result.variant.reEngageRate} control={result.control.reEngageRate} fmt={pct} />
-            <KpiCompare label="Right-time delivery" variant={result.variant.rightTimeRate} control={result.control.rightTimeRate} fmt={pct} />
-            <KpiCompare label="Conversations / user" variant={result.variant.conversationsPerUser} control={result.control.conversationsPerUser} fmt={(x) => x.toFixed(1)} />
-            <KpiCompare label="Sessions / user" variant={result.variant.sessionsPerUser} control={result.control.sessionsPerUser} fmt={(x) => x.toFixed(1)} />
-          </div>
+        {/* 2 — design the notification (live) */}
+        <Step n={2} title="Design the notification" desc="Generic blast vs. a contextual, well-timed message — written live from this person's identity, plus an intelligent follow-up.">
+          <DesignPreview data={preview} loading={previewLoading} onAnother={() => loadPreview(seed + 1)} />
+        </Step>
 
-          <Card>
-            <CardHeader><CardTitle>App opens by hour — notifications spike engagement (or don’t)</CardTitle></CardHeader>
-            <CardBody><EngagementCurve data={result.engagementByHour} /></CardBody>
+        {/* 3 — run the A/B */}
+        <Step n={3} title="Run the A/B test for retention" last desc="Fire every agent through 48 hours and measure what actually moves retention.">
+          <Card className="grad-border">
+            <CardBody className="flex flex-wrap items-center justify-between gap-4 pt-4">
+              <div>
+                <div className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-stone-500">KPIs tracked</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {["Re-engagement", "Right-time delivery", "Conversations / user", "Sessions / user"].map((k) => <Badge key={k}>{k}</Badge>)}
+                </div>
+              </div>
+              <Button onClick={fire} disabled={loading} className="h-11 px-6 text-sm">
+                {loading ? "Spawning & simulating…" : `▶ Spawn ${agentCount} agents & run A/B`}
+              </Button>
+            </CardBody>
+          </Card>
+        </Step>
+      </div>
+
+      {/* results */}
+      {run && (
+        <div ref={resultsRef} className="fade-up space-y-5 border-t border-white/10 pt-8">
+          <Card className="overflow-hidden">
+            <CardHeader><CardTitle>A day in the life · {run.result.hours} hours compressed</CardTitle></CardHeader>
+            <CardBody><AgentCells run={run} /></CardBody>
           </Card>
 
-          <div>
-            <h2 className="mb-2 text-sm font-semibold text-zinc-300">Why it worked — real agents, real moments</h2>
-            <div className="grid gap-3 md:grid-cols-2">
-              {result.examples.map((ex, i) => <ExampleCard key={i} ex={ex} />)}
-            </div>
-          </div>
+          {result && (
+            <>
+              <Card className={result.winner === "variant" ? "grad-border" : ""}>
+                <CardBody className="pt-4">
+                  <div className="text-lg font-semibold text-stone-50">
+                    {result.winner === "variant" ? "Right time + right message won 🎉" : "No clear winner"}
+                  </div>
+                  <div className="text-sm text-stone-400">
+                    +{result.reEngageLiftPct.toFixed(0)}% re-engagement and +{result.conversationLiftPct.toFixed(0)}% more conversations vs generic 9am pings
+                    {" · "}p={result.pValueReengage.toFixed(4)} {result.significant ? "(significant)" : "(not significant)"} across {result.agentCount} agents over {result.hours}h.
+                  </div>
+                </CardBody>
+              </Card>
+
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                <KpiCompare label="Re-engagement" variant={result.variant.reEngageRate} control={result.control.reEngageRate} fmt={pct} />
+                <KpiCompare label="Right-time delivery" variant={result.variant.rightTimeRate} control={result.control.rightTimeRate} fmt={pct} />
+                <KpiCompare label="Conversations / user" variant={result.variant.conversationsPerUser} control={result.control.conversationsPerUser} fmt={(x) => x.toFixed(1)} />
+                <KpiCompare label="Sessions / user" variant={result.variant.sessionsPerUser} control={result.control.sessionsPerUser} fmt={(x) => x.toFixed(1)} />
+              </div>
+
+              <Card>
+                <CardHeader><CardTitle>App opens by hour — notifications spike engagement (or don’t)</CardTitle></CardHeader>
+                <CardBody><EngagementCurve data={result.engagementByHour} /></CardBody>
+              </Card>
+
+              <div>
+                <h2 className="mb-2 text-sm font-semibold text-stone-300">Why it worked — real agents, real moments</h2>
+                <div className="grid gap-3 md:grid-cols-2">
+                  {result.examples.map((ex, i) => <ExampleCard key={i} ex={ex} />)}
+                </div>
+              </div>
+            </>
+          )}
         </div>
       )}
     </main>

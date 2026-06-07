@@ -1,29 +1,76 @@
+import Anthropic from "@anthropic-ai/sdk";
 import type { Agent } from "./types";
 
-export const llmAvailable = () => !!process.env.LLM_API_KEY;
+// Prefer the app's own var: the host shell may define an (empty) ANTHROPIC_API_KEY
+// that would otherwise shadow ours. Empty strings are falsy, so `||` skips them.
+const apiKey = () => process.env.LLM_API_KEY || process.env.ANTHROPIC_API_KEY;
+
+export const llmAvailable = () => !!apiKey();
+export const llmModel = () => process.env.LLM_MODEL_NAME || "claude-haiku-4-5";
+
+// Stable across every agent & call in a run — the cacheable prefix. (Haiku's
+// prompt-cache floor is ~4096 tokens, so at this length the breakpoint is a
+// harmless no-op; it starts paying off only if this brief grows substantially.)
+const SYSTEM = `You write push notifications for a wellness, mental-health & astrology companion app.
+Write exactly ONE notification, max ~160 characters. No surrounding quotes. At most one tasteful emoji.
+Reference the specific thing this person shared so it reads like it came from someone who remembers them — never generic.
+Warm, light, human. It should make them want to reopen the app and keep talking. Return only the notification text.`;
+
+let client: Anthropic | null = null;
+const getClient = () => (client ??= new Anthropic({ apiKey: apiKey() }));
+
+/** The whole identity the app has on this person — fed to Claude verbatim. */
+function identity(agent: Agent): string {
+  const p = agent.profile;
+  const recent = agent.conversation
+    .slice(-4)
+    .map((t) => `${t.who === "user" ? agent.name : "App"}: ${t.text}`)
+    .join("\n");
+  return `${agent.name}, ${agent.age}, in ${p.livesIn} (${p.occupation}, ${p.sign}).
+Relationship: ${p.relationship.status}${p.relationship.partner ? ` with ${p.relationship.partner}` : ""}. Best friend: ${p.bestFriend}. Family: ${p.family}.
+What's going on: ${agent.label}. In chat they said: "${agent.chatLine}".
+Things the app remembers about them: ${p.savedFacts.join("; ")}.
+Recent conversation:
+${recent}`;
+}
+
+async function oneShot(user: string): Promise<string | null> {
+  try {
+    const msg = await getClient().messages.create({
+      model: llmModel(),
+      max_tokens: 150,
+      system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral" } }],
+      messages: [{ role: "user", content: user }],
+    });
+    const block = msg.content.find((b) => b.type === "text");
+    return block?.type === "text" ? block.text.trim() || null : null;
+  } catch (err) {
+    // Never break the run — fall back to the template, but say why on the server.
+    if (err instanceof Anthropic.AuthenticationError) console.warn("[llm] auth failed — check LLM_API_KEY in .env.local");
+    else if (err instanceof Anthropic.RateLimitError) console.warn("[llm] rate limited — falling back to template");
+    else console.warn("[llm] generation failed:", err instanceof Error ? err.message : err);
+    return null;
+  }
+}
 
 /**
  * Live, profile-aware notification copy — the "dynamic notification with embedded
- * intelligence." Feeds the agent's full identity (situation, relationships, family,
- * saved facts, what they actually said) to a cloud LLM and returns one personalized
- * push. Returns null with no API key, so the caller falls back to the template.
+ * intelligence." Returns null (caller falls back to the template) with no key or on
+ * failure, so the demo always renders.
  */
 export async function writeNotification(agent: Agent): Promise<string | null> {
-  if (!process.env.LLM_API_KEY) return null;
-  try {
-    const { default: OpenAI } = await import("openai");
-    const client = new OpenAI({ apiKey: process.env.LLM_API_KEY, baseURL: process.env.LLM_BASE_URL || undefined });
-    const p = agent.profile;
-    const resp = await client.chat.completions.create({
-      model: process.env.LLM_MODEL_NAME || "gpt-4o-mini",
-      temperature: 0.8,
-      messages: [
-        { role: "system", content: "You write ONE warm, specific push notification (max ~160 chars) for a wellness, mental-health & astrology companion app. Reference what this user actually shared so it feels personal, not generic. Return only the notification text." },
-        { role: "user", content: `User ${agent.name}, ${agent.age}. Situation: ${agent.label}. They told the app: "${agent.chatLine}". Best friend: ${p.bestFriend}. Family: ${p.family}. Things they've saved: ${p.savedFacts.join("; ")}. Write a notification that gently pulls them back into a conversation tonight.` },
-      ],
-    });
-    return (resp.choices[0]?.message?.content || "").trim() || null;
-  } catch {
-    return null;
-  }
+  if (!llmAvailable()) return null;
+  return oneShot(`Write tonight's FIRST notification for this person.
+
+${identity(agent)}
+
+It's evening and they're finally free. Gently pull them back into the conversation.`);
+}
+
+/** The intelligent, timed follow-up — sent hours later, checks back on the specific thing. */
+export async function writeFollowup(agent: Agent): Promise<string | null> {
+  if (!llmAvailable()) return null;
+  return oneShot(`This person already opened up to the app earlier today. Write a SHORT, caring FOLLOW-UP notification, sent a couple hours later, that checks back on the specific thing they were dealing with (the way a friend would text "how did the interview go?").
+
+${identity(agent)}`);
 }
