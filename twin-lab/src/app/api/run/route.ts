@@ -1,0 +1,28 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { generateAgents } from "@/lib/agents";
+import { runTest } from "@/lib/sim";
+import { saveRun, loadRun } from "@/lib/store";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+const Body = z.object({
+  scenario: z.string().min(1).default("wellness chatbot"),
+  agentCount: z.number().int().min(10).max(300).default(50),
+  days: z.number().int().min(7).max(45).default(21),
+});
+
+export async function POST(req: Request) {
+  const parsed = Body.safeParse(await req.json().catch(() => ({})));
+  if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
+  const { scenario, agentCount, days } = parsed.data;
+  const agents = generateAgents(agentCount, scenario);
+  const out = runTest(scenario, agents, days, "run");
+  saveRun({ result: out.result, viz: out.viz, agents });
+  return NextResponse.json(out);
+}
+
+export async function GET() {
+  return NextResponse.json(loadRun() ?? { result: null });
+}

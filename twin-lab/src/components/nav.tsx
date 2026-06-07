@@ -4,18 +4,14 @@ import { usePathname } from "next/navigation";
 import { cn } from "@/lib/ui";
 
 const LINKS = [
-  { href: "/", label: "Overview" },
-  { href: "/cohort", label: "Cohort" },
-  { href: "/notifications", label: "Notifications" },
-  { href: "/experiments", label: "Experiments" },
-  { href: "/campaign", label: "Campaign" },
-  { href: "/calibration", label: "Calibration" },
+  { href: "/", label: "Simulator" },
+  { href: "/agents", label: "Agents" },
 ];
 
 export function Nav() {
   const path = usePathname();
   return (
-    <nav className="sticky top-0 z-10 flex items-center gap-1 border-b border-neutral-200 bg-white/80 px-6 py-3 backdrop-blur">
+    <nav className="sticky top-0 z-20 flex items-center gap-1 border-b border-neutral-200 bg-white/85 px-6 py-3 backdrop-blur">
       <span className="mr-4 font-semibold tracking-tight text-indigo-700">◑ Twin Lab</span>
       {LINKS.map((l) => (
         <Link
@@ -29,6 +25,7 @@ export function Nav() {
           {l.label}
         </Link>
       ))}
+      <span className="ml-auto text-xs text-neutral-400">contextual notifications · A/B in simulation</span>
     </nav>
   );
 }
