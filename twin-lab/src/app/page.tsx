@@ -14,12 +14,12 @@ function KpiCompare({ label, variant, control, fmt }: { label: string; variant: 
   return (
     <Card>
       <CardBody className="pt-4">
-        <div className="text-xs uppercase tracking-wide text-neutral-500">{label}</div>
+        <div className="text-xs uppercase tracking-wide text-zinc-500">{label}</div>
         <div className="mt-1 flex items-end gap-2">
-          <span className="text-2xl font-semibold tnum text-indigo-700">{fmt(variant)}</span>
-          <span className="text-sm tnum text-orange-600">vs {fmt(control)}</span>
+          <span className="text-2xl font-semibold tnum text-indigo-300">{fmt(variant)}</span>
+          <span className="text-sm tnum text-orange-400">vs {fmt(control)}</span>
         </div>
-        <div className="text-xs font-medium text-emerald-600">▲ {lift.toFixed(0)}% lift</div>
+        <div className="text-xs font-medium text-emerald-400">▲ {lift.toFixed(0)}% lift</div>
       </CardBody>
     </Card>
   );
@@ -30,21 +30,21 @@ function ExampleCard({ ex }: { ex: Example }) {
     <Card>
       <CardBody className="space-y-2 pt-4">
         <div className="flex items-center gap-2">
-          <Badge className="bg-indigo-50 text-indigo-700">{ex.topic.replace("_", " ")}</Badge>
-          <span className="text-sm font-semibold text-neutral-800">{ex.name}</span>
-          <span className="text-xs text-neutral-400">· {ex.label} · active {ex.usagePattern.replace("_", " ")}</span>
+          <Badge className="border-indigo-400/20 bg-indigo-500/10 text-indigo-300">{ex.topic.replace("_", " ")}</Badge>
+          <span className="text-sm font-semibold text-zinc-100">{ex.name}</span>
+          <span className="text-xs text-zinc-500">· {ex.label} · active {ex.usagePattern.replace("_", " ")}</span>
         </div>
-        <div className="rounded-md bg-neutral-50 p-2 text-xs italic text-neutral-600">“{ex.chatLine}”</div>
+        <div className="rounded-md bg-white/5 p-2 text-xs italic text-zinc-400">“{ex.chatLine}”</div>
         <div className="grid gap-2 sm:grid-cols-2">
-          <div className="rounded-md border border-orange-200 bg-orange-50/40 p-2">
-            <div className="text-[10px] font-semibold uppercase tracking-wide text-orange-600">Control · 9:00 (mid-commute)</div>
-            <div className="mt-0.5 text-xs text-neutral-700">{ex.control.body}</div>
-            <div className="mt-1 text-[11px] text-neutral-500">{ex.controlReengaged ? "opened it" : "😴 ignored → drifted off"}</div>
+          <div className="rounded-md border border-orange-400/25 bg-orange-500/5 p-2">
+            <div className="text-[10px] font-semibold uppercase tracking-wide text-orange-400">Control · 9:00 (mid-commute)</div>
+            <div className="mt-0.5 text-xs text-zinc-300">{ex.control.body}</div>
+            <div className="mt-1 text-[11px] text-zinc-500">{ex.controlReengaged ? "opened it" : "😴 ignored → drifted off"}</div>
           </div>
-          <div className="rounded-md border border-indigo-200 bg-indigo-50/40 p-2">
-            <div className="text-[10px] font-semibold uppercase tracking-wide text-indigo-600">Variant · {ex.variant.hourLocal}:00 (free)</div>
-            <div className="mt-0.5 text-xs text-neutral-800">{ex.variant.body}</div>
-            <div className="mt-1 text-[11px] font-medium text-emerald-600">{ex.variantReplied ? "💬 picked up & replied" : ex.variantReengaged ? "re-engaged" : "delivered"}</div>
+          <div className="rounded-md border border-indigo-400/25 bg-indigo-500/10 p-2">
+            <div className="text-[10px] font-semibold uppercase tracking-wide text-indigo-300">Variant · {ex.variant.hourLocal}:00 (free){ex.aiWritten ? " · ✨ AI-written" : ""}</div>
+            <div className="mt-0.5 text-xs text-zinc-200">{ex.variant.body}</div>
+            <div className="mt-1 text-[11px] font-medium text-emerald-400">{ex.variantReplied ? "💬 picked up & replied" : ex.variantReengaged ? "re-engaged" : "delivered"}</div>
           </div>
         </div>
       </CardBody>
@@ -73,12 +73,12 @@ export default function SimulatorPage() {
   return (
     <main className="mx-auto max-w-6xl space-y-6 p-6">
       <header className="space-y-2">
-        <h1 className="text-2xl font-semibold tracking-tight">Test retention before you ship — on simulated users</h1>
-        <p className="max-w-3xl text-sm text-neutral-600">Spawn your user base as agents with real identities and daily routines, design a smarter notification, and A/B it for retention in seconds. Notifications are just one tool — retention is the game.</p>
-        <div className="flex flex-wrap gap-2 text-xs text-neutral-500">
-          <span className="rounded-full bg-indigo-50 px-2.5 py-1 font-medium text-indigo-700">1 · Build your users</span>
-          <span className="rounded-full bg-violet-50 px-2.5 py-1 font-medium text-violet-700">2 · Design the notification</span>
-          <span className="rounded-full bg-emerald-50 px-2.5 py-1 font-medium text-emerald-700">3 · A/B for retention</span>
+        <h1 className="text-3xl font-semibold tracking-tight text-zinc-50">Test <span className="text-gradient">retention</span> before you ship</h1>
+        <p className="max-w-3xl text-sm text-zinc-400">Spawn your user base as agents with real identities and daily routines, design a smarter notification, and A/B it for retention in seconds. Notifications are just one tool — retention is the game.</p>
+        <div className="flex flex-wrap gap-2 text-xs">
+          <span className="rounded-full border border-indigo-400/20 bg-indigo-500/10 px-2.5 py-1 font-medium text-indigo-300">1 · Build your users</span>
+          <span className="rounded-full border border-violet-400/20 bg-violet-500/10 px-2.5 py-1 font-medium text-violet-300">2 · Design the notification</span>
+          <span className="rounded-full border border-emerald-400/20 bg-emerald-500/10 px-2.5 py-1 font-medium text-emerald-300">3 · A/B for retention</span>
         </div>
       </header>
 
@@ -86,22 +86,22 @@ export default function SimulatorPage() {
         <CardBody className="space-y-4 pt-4">
           <Field label="Scenario">
             <textarea value={scenario} onChange={(e) => setScenario(e.target.value)} rows={3}
-              className="w-full rounded-md border border-neutral-300 p-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              className="w-full rounded-lg border border-white/10 bg-white/5 p-2 text-sm text-zinc-200 focus:outline-none focus:ring-2 focus:ring-[#7c6df2]/60" />
           </Field>
 
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="rounded-md border border-orange-200 p-3">
-              <div className="text-xs font-semibold uppercase tracking-wide text-orange-600">Control — what most apps do</div>
-              <div className="mt-1 text-sm text-neutral-700">Generic & scheduled. Everyone gets “Don’t break your streak!” at 9am.</div>
+            <div className="rounded-lg border border-orange-400/25 bg-orange-500/5 p-3">
+              <div className="text-xs font-semibold uppercase tracking-wide text-orange-400">Control — what most apps do</div>
+              <div className="mt-1 text-sm text-zinc-300">Generic & scheduled. Everyone gets “Don’t break your streak!” at 9am.</div>
             </div>
-            <div className="rounded-md border border-indigo-200 p-3">
-              <div className="text-xs font-semibold uppercase tracking-wide text-indigo-600">Variant — what we’re testing</div>
-              <div className="mt-1 text-sm text-neutral-800">Contextual & well-timed. References their situation, sent when they’re actually free.</div>
+            <div className="rounded-lg border border-indigo-400/25 bg-indigo-500/10 p-3">
+              <div className="text-xs font-semibold uppercase tracking-wide text-indigo-300">Variant — what we’re testing</div>
+              <div className="mt-1 text-sm text-zinc-200">Contextual & well-timed. References their situation, sent when they’re actually free.</div>
             </div>
           </div>
 
           <div className="flex flex-wrap items-end gap-4">
-            <div className="text-xs text-neutral-500">
+            <div className="text-xs text-zinc-500">
               <div className="mb-1 font-semibold uppercase tracking-wide">KPIs tracked</div>
               <div className="flex flex-wrap gap-1">
                 {["Re-engagement", "Right-time delivery", "Conversations", "Sessions"].map((k) => <Badge key={k}>{k}</Badge>)}
@@ -126,12 +126,12 @@ export default function SimulatorPage() {
 
       {result && (
         <div className="space-y-4">
-          <Card className={result.winner === "variant" ? "border-emerald-300" : ""}>
+          <Card className={result.winner === "variant" ? "border-emerald-400/30" : ""}>
             <CardBody className="pt-4">
-              <div className="text-lg font-semibold text-neutral-900">
+              <div className="text-lg font-semibold text-zinc-50">
                 {result.winner === "variant" ? "Right time + right message won 🎉" : "No clear winner"}
               </div>
-              <div className="text-sm text-neutral-600">
+              <div className="text-sm text-zinc-400">
                 +{result.reEngageLiftPct.toFixed(0)}% re-engagement and +{result.conversationLiftPct.toFixed(0)}% more conversations vs generic 9am pings
                 {" · "}p={result.pValueReengage.toFixed(4)} {result.significant ? "(significant)" : "(not significant)"} across {result.agentCount} agents over {result.hours}h.
               </div>
@@ -151,7 +151,7 @@ export default function SimulatorPage() {
           </Card>
 
           <div>
-            <h2 className="mb-2 text-sm font-semibold text-neutral-700">Why it worked — real agents, real moments</h2>
+            <h2 className="mb-2 text-sm font-semibold text-zinc-300">Why it worked — real agents, real moments</h2>
             <div className="grid gap-3 md:grid-cols-2">
               {result.examples.map((ex, i) => <ExampleCard key={i} ex={ex} />)}
             </div>

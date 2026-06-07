@@ -108,6 +108,7 @@ export interface ArmResult {
 }
 
 export interface Example {
+  id: string;
   name: string;
   topic: Topic;
   label: string;
@@ -118,6 +119,7 @@ export interface Example {
   controlReengaged: boolean;
   variantReengaged: boolean;
   variantReplied: boolean;
+  aiWritten?: boolean;
 }
 
 export interface TestResult {

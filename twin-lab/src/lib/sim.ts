@@ -116,7 +116,7 @@ function pickExamples(agents: Agent[], cOut: AgentOutcome[], vOut: AgentOutcome[
     if (seen.has(a.situationKey)) continue;
     seen.add(a.situationKey);
     out.push({
-      name: a.name, topic: a.topic, label: a.label, chatLine: a.chatLine, usagePattern: a.usagePattern,
+      id: a.id, name: a.name, topic: a.topic, label: a.label, chatLine: a.chatLine, usagePattern: a.usagePattern,
       control: controlNotification(a), variant: variantNotification(a),
       controlReengaged: cOut[i].reEngaged, variantReengaged: vOut[i].reEngaged, variantReplied: vOut[i].conversations > 0,
     });
