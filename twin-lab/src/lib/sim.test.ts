@@ -2,39 +2,36 @@ import { describe, it, expect } from "vitest";
 import { generateAgents } from "./agents";
 import { runTest } from "./sim";
 
-describe("runTest", () => {
-  const agents = generateAgents(50, "wellness + mental health + astrology chatbot, contextual notifications");
-  const { result, viz } = runTest("scenario", agents, 21, "s");
+describe("runTest (48-hour, activity-driven)", () => {
+  const agents = generateAgents(50, "wellness + mental health + astrology chatbot");
+  const { result, viz } = runTest("scenario", agents, 48, "s");
 
-  it("simulates both arms across the cohort with per-day frames", () => {
-    expect(result.control.n).toBe(50);
-    expect(result.variant.n).toBe(50);
-    expect(viz.control).toHaveLength(50);
-    expect(viz.variant).toHaveLength(50);
-    expect(viz.variant[0].frames).toHaveLength(21);
+  it("simulates both arms hour-by-hour", () => {
+    expect(result.hours).toBe(48);
+    expect(viz.variant[0].frames).toHaveLength(48);
+    expect(result.engagementByHour).toHaveLength(48);
   });
 
-  it("contextual + well-timed notifications win on retention and conversations", () => {
-    expect(result.variant.retention).toBeGreaterThan(result.control.retention);
+  it("right-time contextual notifications re-engage far more than generic 9am pings", () => {
+    expect(result.variant.reEngageRate).toBeGreaterThan(result.control.reEngageRate);
+    expect(result.variant.rightTimeRate).toBeGreaterThan(result.control.rightTimeRate);
     expect(result.variant.conversationsPerUser).toBeGreaterThan(result.control.conversationsPerUser);
     expect(result.winner).toBe("variant");
     expect(result.significant).toBe(true);
   });
 
-  it("is deterministic and surfaces vivid, contextual examples", () => {
-    const again = runTest("scenario", agents, 21, "s");
-    expect(again.result.variant.retention).toBe(result.variant.retention);
-    expect(result.examples.length).toBeGreaterThanOrEqual(3);
-    expect(result.examples[0].variant.contextual).toBe(true);
+  it("agents follow a realistic daily routine", () => {
+    const f = viz.variant[0].frames;
+    expect(f.some((x) => x.activity === "sleep")).toBe(true);
+    expect(f.some((x) => x.activity === "work")).toBe(true);
+    expect(f.some((x) => x.activity === "leisure")).toBe(true);
+    // night flag matches the small hours
+    expect(f[2].night).toBe(true); // hour 2 = 02:00
   });
 
-  it("never reactivates a churned agent in the animation frames", () => {
-    for (const a of viz.control) {
-      let churned = false;
-      for (const f of a.frames) {
-        if (!f.active) churned = true;
-        if (churned) expect(f.active).toBe(false);
-      }
-    }
+  it("is deterministic and surfaces contextual examples", () => {
+    const again = runTest("scenario", agents, 48, "s");
+    expect(again.result.variant.reEngageRate).toBe(result.variant.reEngageRate);
+    expect(result.examples[0].variant.contextual).toBe(true);
   });
 });

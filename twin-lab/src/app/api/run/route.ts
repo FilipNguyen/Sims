@@ -10,15 +10,15 @@ export const maxDuration = 60;
 const Body = z.object({
   scenario: z.string().min(1).default("wellness chatbot"),
   agentCount: z.number().int().min(10).max(300).default(50),
-  days: z.number().int().min(7).max(45).default(21),
+  hours: z.number().int().min(24).max(72).default(48),
 });
 
 export async function POST(req: Request) {
   const parsed = Body.safeParse(await req.json().catch(() => ({})));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
-  const { scenario, agentCount, days } = parsed.data;
+  const { scenario, agentCount, hours } = parsed.data;
   const agents = generateAgents(agentCount, scenario);
-  const out = runTest(scenario, agents, days, "run");
+  const out = runTest(scenario, agents, hours, "run");
   saveRun({ result: out.result, viz: out.viz, agents });
   return NextResponse.json({ ...out, agents });
 }

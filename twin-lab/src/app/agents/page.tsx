@@ -19,25 +19,25 @@ export default function AgentsPage() {
   }
 
   const rows = data.agents.map((a, i) => ({ a, v: data.viz.variant[i] }));
-  const retained = rows.filter((r) => r.v.retained).length;
+  const reEngaged = rows.filter((r) => r.v.reEngaged).length;
 
   return (
     <main className="mx-auto max-w-6xl space-y-3 p-6">
       <div className="flex items-baseline gap-3">
         <h1 className="text-lg font-semibold">{data.agents.length} simulated agents</h1>
-        <span className="text-sm text-neutral-500">{retained} retained under contextual notifications</span>
+        <span className="text-sm text-neutral-500">{reEngaged} re-engaged under contextual, well-timed notifications</span>
       </div>
       <div className="grid gap-2 md:grid-cols-2 lg:grid-cols-3">
         {rows.map(({ a, v }) => {
-          const replied = v.frames.some((f) => f.replied);
+          const replied = v.frames.some((f) => f.chatting);
           return (
             <Card key={a.id}>
               <CardBody className="space-y-1 pt-3">
                 <div className="flex items-center gap-2">
                   <span className="text-sm font-semibold text-neutral-800">{a.name}</span>
                   <span className="text-xs text-neutral-400">{a.age} · uses {a.usagePattern.replace("_", " ")}</span>
-                  <span className="ml-auto text-base" title={v.retained ? (replied ? "retained, had conversations" : "retained") : "churned"}>
-                    {v.retained ? (replied ? "💬" : "🙂") : "😴"}
+                  <span className="ml-auto text-base" title={v.reEngaged ? (replied ? "re-engaged, had conversations" : "re-engaged") : "not reached"}>
+                    {v.reEngaged ? (replied ? "💬" : "🙂") : "😴"}
                   </span>
                 </div>
                 <div className="flex flex-wrap gap-1">

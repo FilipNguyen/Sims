@@ -1,13 +1,13 @@
 "use client";
 import { useState } from "react";
-import type { TestResult, AgentViz, Example } from "@/lib/types";
-import { Village, type RunData } from "@/components/village";
-import { RetentionCurve } from "@/components/charts";
+import type { TestResult, Example } from "@/lib/types";
+import { AgentCells, type RunData } from "@/components/cells";
+import { EngagementCurve } from "@/components/charts";
 import { Card, CardBody, CardHeader, CardTitle, Button, Field, Select, Badge } from "@/components/ui";
 import { pct } from "@/lib/ui";
 
 const DEFAULT_SCENARIO =
-  "Our users chat with a wellness, mental-health & astrology companion. We believe notifications that reference what each person actually shared — a breakup, a rough week at work, a big decision — and that arrive when they're reachable will pull them back into conversation and improve retention, versus generic scheduled reminders.";
+  "Our users chat with a wellness, mental-health & astrology companion. We believe notifications that reference what each person actually shared — a breakup, a rough week, a big decision — and that arrive when they're actually free (not mid-commute) will pull them back into conversation, versus generic 9am reminders.";
 
 function KpiCompare({ label, variant, control, fmt }: { label: string; variant: number; control: number; fmt: (x: number) => string }) {
   const lift = control > 0 ? ((variant - control) / control) * 100 : 100;
@@ -32,19 +32,19 @@ function ExampleCard({ ex }: { ex: Example }) {
         <div className="flex items-center gap-2">
           <Badge className="bg-indigo-50 text-indigo-700">{ex.topic.replace("_", " ")}</Badge>
           <span className="text-sm font-semibold text-neutral-800">{ex.name}</span>
-          <span className="text-xs text-neutral-400">· {ex.label} · uses app {ex.usagePattern.replace("_", " ")}</span>
+          <span className="text-xs text-neutral-400">· {ex.label} · active {ex.usagePattern.replace("_", " ")}</span>
         </div>
         <div className="rounded-md bg-neutral-50 p-2 text-xs italic text-neutral-600">“{ex.chatLine}”</div>
         <div className="grid gap-2 sm:grid-cols-2">
           <div className="rounded-md border border-orange-200 bg-orange-50/40 p-2">
-            <div className="text-[10px] font-semibold uppercase tracking-wide text-orange-600">Control · 9:00</div>
+            <div className="text-[10px] font-semibold uppercase tracking-wide text-orange-600">Control · 9:00 (mid-commute)</div>
             <div className="mt-0.5 text-xs text-neutral-700">{ex.control.body}</div>
-            <div className="mt-1 text-[11px] text-neutral-500">{ex.controlRetained ? "stayed, barely engaged" : "😴 ignored → churned"}</div>
+            <div className="mt-1 text-[11px] text-neutral-500">{ex.controlReengaged ? "opened it" : "😴 ignored → drifted off"}</div>
           </div>
           <div className="rounded-md border border-indigo-200 bg-indigo-50/40 p-2">
-            <div className="text-[10px] font-semibold uppercase tracking-wide text-indigo-600">Variant · {ex.variant.hourLocal}:00</div>
+            <div className="text-[10px] font-semibold uppercase tracking-wide text-indigo-600">Variant · {ex.variant.hourLocal}:00 (free)</div>
             <div className="mt-0.5 text-xs text-neutral-800">{ex.variant.body}</div>
-            <div className="mt-1 text-[11px] font-medium text-emerald-600">{ex.variantReplied ? "💬 replied & retained" : ex.variantRetained ? "opened · retained" : "opened"}</div>
+            <div className="mt-1 text-[11px] font-medium text-emerald-600">{ex.variantReplied ? "💬 picked up & replied" : ex.variantReengaged ? "re-engaged" : "delivered"}</div>
           </div>
         </div>
       </CardBody>
@@ -74,17 +74,14 @@ export default function SimulatorPage() {
     <main className="mx-auto max-w-6xl space-y-6 p-6">
       <header className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight">Notification A/B, simulated in seconds</h1>
-        <p className="text-sm text-neutral-600">Describe the scenario, spawn agents, and watch contextual notifications pull people back into conversation — before testing on a single real user.</p>
+        <p className="text-sm text-neutral-600">Describe the scenario, spawn agents with real daily routines, and watch a contextual, well-timed notification pull people back into conversation — before testing on a single real user.</p>
       </header>
 
-      {/* setup */}
       <Card>
         <CardBody className="space-y-4 pt-4">
           <Field label="Scenario">
-            <textarea
-              value={scenario} onChange={(e) => setScenario(e.target.value)} rows={3}
-              className="w-full rounded-md border border-neutral-300 p-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
-            />
+            <textarea value={scenario} onChange={(e) => setScenario(e.target.value)} rows={3}
+              className="w-full rounded-md border border-neutral-300 p-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
           </Field>
 
           <div className="grid gap-3 sm:grid-cols-2">
@@ -94,7 +91,7 @@ export default function SimulatorPage() {
             </div>
             <div className="rounded-md border border-indigo-200 p-3">
               <div className="text-xs font-semibold uppercase tracking-wide text-indigo-600">Variant — what we’re testing</div>
-              <div className="mt-1 text-sm text-neutral-800">Contextual & well-timed. References their situation, sent when they’re reachable.</div>
+              <div className="mt-1 text-sm text-neutral-800">Contextual & well-timed. References their situation, sent when they’re actually free.</div>
             </div>
           </div>
 
@@ -102,9 +99,7 @@ export default function SimulatorPage() {
             <div className="text-xs text-neutral-500">
               <div className="mb-1 font-semibold uppercase tracking-wide">KPIs tracked</div>
               <div className="flex flex-wrap gap-1">
-                {["Retention", "Return rate", "Conversations started", "Open rate"].map((k) => (
-                  <Badge key={k}>{k}</Badge>
-                ))}
+                {["Re-engagement", "Right-time delivery", "Conversations", "Sessions"].map((k) => <Badge key={k}>{k}</Badge>)}
               </div>
             </div>
             <Field label="Agents">
@@ -117,39 +112,37 @@ export default function SimulatorPage() {
         </CardBody>
       </Card>
 
-      {/* animated stage */}
       {run && (
         <Card>
-          <CardHeader><CardTitle>A day in the life · {run.result.days} days compressed</CardTitle></CardHeader>
-          <CardBody><Village run={run} /></CardBody>
+          <CardHeader><CardTitle>A day in the life · {run.result.hours} hours compressed</CardTitle></CardHeader>
+          <CardBody><AgentCells run={run} /></CardBody>
         </Card>
       )}
 
-      {/* results */}
       {result && (
         <div className="space-y-4">
           <Card className={result.winner === "variant" ? "border-emerald-300" : ""}>
             <CardBody className="pt-4">
               <div className="text-lg font-semibold text-neutral-900">
-                {result.winner === "variant" ? "Contextual notifications won 🎉" : "No clear winner"}
+                {result.winner === "variant" ? "Right time + right message won 🎉" : "No clear winner"}
               </div>
               <div className="text-sm text-neutral-600">
-                +{result.retentionLiftPct.toFixed(0)}% retention and +{result.conversationLiftPct.toFixed(0)}% more conversations vs generic pings
-                {" · "}p={result.pValueRetention.toFixed(4)} {result.significant ? "(significant)" : "(not significant)"} across {result.agentCount} agents.
+                +{result.reEngageLiftPct.toFixed(0)}% re-engagement and +{result.conversationLiftPct.toFixed(0)}% more conversations vs generic 9am pings
+                {" · "}p={result.pValueReengage.toFixed(4)} {result.significant ? "(significant)" : "(not significant)"} across {result.agentCount} agents over {result.hours}h.
               </div>
             </CardBody>
           </Card>
 
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <KpiCompare label="Retention" variant={result.variant.retention} control={result.control.retention} fmt={pct} />
-            <KpiCompare label="Return rate" variant={result.variant.returnRate} control={result.control.returnRate} fmt={pct} />
+            <KpiCompare label="Re-engagement" variant={result.variant.reEngageRate} control={result.control.reEngageRate} fmt={pct} />
+            <KpiCompare label="Right-time delivery" variant={result.variant.rightTimeRate} control={result.control.rightTimeRate} fmt={pct} />
             <KpiCompare label="Conversations / user" variant={result.variant.conversationsPerUser} control={result.control.conversationsPerUser} fmt={(x) => x.toFixed(1)} />
-            <KpiCompare label="Open rate" variant={result.variant.openRate} control={result.control.openRate} fmt={pct} />
+            <KpiCompare label="Sessions / user" variant={result.variant.sessionsPerUser} control={result.control.sessionsPerUser} fmt={(x) => x.toFixed(1)} />
           </div>
 
           <Card>
-            <CardHeader><CardTitle>Retention over the {result.days}-day simulation</CardTitle></CardHeader>
-            <CardBody><RetentionCurve data={result.retentionCurve} /></CardBody>
+            <CardHeader><CardTitle>App opens by hour — notifications spike engagement (or don’t)</CardTitle></CardHeader>
+            <CardBody><EngagementCurve data={result.engagementByHour} /></CardBody>
           </Card>
 
           <div>

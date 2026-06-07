@@ -1,5 +1,5 @@
-// Simple, scenario-driven domain: agents on a wellness / mental-health / astrology
-// chatbot, each carrying a SPECIFIC recent situation from their chat.
+// Scenario-driven domain: agents on a wellness / mental-health / astrology chatbot,
+// each with a SPECIFIC recent situation and a realistic 48-hour daily routine.
 
 export type Topic = "mental_health" | "wellness" | "astrology";
 export type UsagePattern = "morning" | "midday" | "evening" | "late_night";
@@ -9,9 +9,9 @@ export type Arm = "control" | "variant";
 export interface Situation {
   key: string;
   topic: Topic;
-  label: string;       // short tag, e.g. "Going through a breakup"
-  chatLine: string;    // what they actually said
-  nudge: (name: string) => string; // the contextual notification body
+  label: string;
+  chatLine: string;
+  nudge: (name: string) => string;
 }
 
 export interface Agent {
@@ -20,10 +20,9 @@ export interface Agent {
   age: number;
   topic: Topic;
   situationKey: string;
-  label: string;       // denormalized from situation (for the client)
-  chatLine: string;    // denormalized
+  label: string;
+  chatLine: string;
   usagePattern: UsagePattern;
-  // hidden behavioral knobs (0..1)
   baseEngagement: number;
   churnRisk: number;
   opennessToHelp: number;
@@ -37,42 +36,47 @@ export interface Notification {
   contextual: boolean;
 }
 
-/** One simulated day for one agent — drives the animation. */
-export interface DayFrame {
-  notified: boolean;
-  opened: boolean;
-  replied: boolean;
-  engaged: boolean; // opened a notification OR an organic session
-  active: boolean;  // still a retained user at end of day
+/** What an agent is doing during a given hour. */
+export type Activity = "sleep" | "commute" | "work" | "meal" | "errand" | "leisure";
+
+/** One simulated hour for one agent — drives the life-cell animation. */
+export interface HourFrame {
+  hour: number;      // 0..47
+  activity: Activity;
+  notified: boolean; // a notification was delivered this hour
+  opened: boolean;   // they opened the app
+  chatting: boolean; // they're in a back-and-forth with the app
+  night: boolean;    // night-time (for the day/night tint)
 }
 
 export interface AgentOutcome {
-  retained: boolean;
-  activeDays: number;
+  reEngaged: boolean; // a notification successfully pulled them back
   opened: boolean;
-  replied: boolean;
   conversations: number;
+  sessions: number;
   sentiment: number;
-  frames: DayFrame[];
+  notifs: number;
+  rightTimeNotifs: number; // delivered while they were receptive
+  frames: HourFrame[];
 }
 
-/** What the animated grid needs for one agent under one arm. */
 export interface AgentViz {
   id: string;
   name: string;
   topic: Topic;
   label: string;
   usagePattern: UsagePattern;
-  frames: DayFrame[];
-  retained: boolean;
+  frames: HourFrame[];
+  reEngaged: boolean;
 }
 
 export interface ArmResult {
   arm: Arm;
   n: number;
-  retention: number;          // % active at the end
-  returnRate: number;         // avg fraction of days active
+  reEngageRate: number;       // % pulled back by a notification
   conversationsPerUser: number;
+  rightTimeRate: number;      // % of notifications delivered at a receptive moment
+  sessionsPerUser: number;
   openRate: number;
   avgSentiment: number;
 }
@@ -85,23 +89,23 @@ export interface Example {
   usagePattern: UsagePattern;
   control: Notification;
   variant: Notification;
-  controlRetained: boolean;
-  variantRetained: boolean;
+  controlReengaged: boolean;
+  variantReengaged: boolean;
   variantReplied: boolean;
 }
 
 export interface TestResult {
   scenario: string;
-  days: number;
+  hours: number;
   agentCount: number;
   kpis: string[];
   control: ArmResult;
   variant: ArmResult;
-  retentionLiftPct: number;
+  reEngageLiftPct: number;
   conversationLiftPct: number;
-  pValueRetention: number;
+  pValueReengage: number;
   significant: boolean;
   winner: Arm;
-  retentionCurve: { day: number; control: number; variant: number }[];
+  engagementByHour: { hour: number; control: number; variant: number }[];
   examples: Example[];
 }

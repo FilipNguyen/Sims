@@ -1,105 +1,91 @@
-import type { Agent, Arm, Notification, DayFrame, AgentOutcome, ArmResult, AgentViz, Example, TestResult } from "./types";
+import type { Agent, Arm, Notification, HourFrame, AgentOutcome, ArmResult, AgentViz, Example, TestResult } from "./types";
 import { seededRng, clamp01 } from "./rng";
 import { mean, twoProportionZTest } from "./stats";
-import { controlNotification, variantNotification, PATTERN_HOUR } from "./notify";
+import { controlNotification, variantNotification } from "./notify";
+import { activityAt, receptive } from "./activities";
 
 const logistic = (x: number) => 1 / (1 + Math.exp(-x));
+const KPIS = ["Re-engagement rate", "Conversations", "Right-time delivery", "Sessions / user"];
 
-/** 1 if the send hour matches the user's reachable window, decaying with distance. */
-function timingFit(notifHour: number, agent: Agent): number {
-  const peak = PATTERN_HOUR[agent.usagePattern];
-  const d = Math.abs(notifHour - peak) % 24;
-  return Math.max(0, 1 - Math.min(d, 24 - d) / 8);
-}
-
-const KPIS = ["Retention", "Return rate", "Conversations started", "Open rate"];
-
-export function simulateAgent(agent: Agent, notif: Notification, days: number, salt: string): AgentOutcome {
+export function simulateAgent(agent: Agent, notif: Notification, hours: number, salt: string): AgentOutcome {
   const rng = seededRng(agent.id, notif.arm, salt);
   const ctx = notif.contextual ? 1 : 0;
-  const tFit = timingFit(notif.hourLocal, agent);
 
-  let momentum = 0.4 + 0.3 * agent.baseEngagement;
-  let fatigue = 0;
-  let active = true;
-  let activeDays = 0;
-  let conversations = 0;
-  let everOpened = false;
-  let everReplied = false;
-  const frames: DayFrame[] = [];
+  const frames: HourFrame[] = [];
   const sentiments: number[] = [];
+  let reEngaged = false;
+  let everOpened = false;
+  let conversations = 0;
+  let sessions = 0;
+  let notifs = 0;
+  let rightTimeNotifs = 0;
 
-  for (let day = 1; day <= days; day++) {
-    if (!active) {
-      frames.push({ notified: false, opened: false, replied: false, engaged: false, active: false });
-      continue;
-    }
-
-    const notified = day % 2 === 1; // every other day
+  for (let hour = 0; hour < hours; hour++) {
+    const hod = hour % 24;
+    const activity = activityAt(agent, hour);
+    const night = hod < 6 || hod >= 22;
+    let notified = false;
     let opened = false;
-    let replied = false;
+    let chatting = false;
 
-    if (notified) {
-      const openLogit =
-        -0.6 + 1.8 * agent.baseEngagement + 1.6 * ctx * agent.opennessToHelp + 1.3 * tFit + 0.8 * momentum - 1.5 * fatigue;
-      if (rng() < logistic(openLogit)) {
-        opened = true;
-        everOpened = true;
-        // a contextual message that lands is far more likely to spark a real conversation
-        const replyLogit = -0.9 + 2.4 * ctx * agent.opennessToHelp + 0.6 * momentum - 0.6 * (1 - tFit);
-        if (rng() < logistic(replyLogit)) {
-          replied = true;
-          everReplied = true;
-          conversations++;
-          sentiments.push(0.7 + 0.3 * ctx);
-        } else {
-          sentiments.push(0.4 + 0.2 * ctx);
+    if (hod === notif.hourLocal) {
+      notified = true;
+      notifs++;
+      const free = receptive(agent, hour);
+      if (free) rightTimeNotifs++;
+      // You can only re-engage someone who's actually reachable. Then relevance decides.
+      if (free) {
+        const openLogit = -0.6 + 1.6 * agent.baseEngagement + 1.8 * ctx * agent.opennessToHelp + 0.9 * ctx;
+        if (rng() < logistic(openLogit)) {
+          opened = true;
+          everOpened = true;
+          reEngaged = true;
+          sessions++;
+          const replyLogit = -0.5 + 2.2 * ctx * agent.opennessToHelp + 0.4;
+          if (rng() < logistic(replyLogit)) {
+            chatting = true;
+            conversations++;
+            sentiments.push(0.7 + 0.3 * ctx);
+          } else {
+            sentiments.push(0.45 + 0.2 * ctx);
+          }
         }
-        fatigue = Math.max(0, fatigue - 0.1 * fatigue);
-        momentum = clamp01(momentum + (0.05 + 0.1 * ctx) * (1 - momentum));
-      } else {
-        // an ignored, irrelevant ping annoys more than a thoughtful one
-        fatigue = clamp01(fatigue + 0.12 * (1 - 0.5 * ctx));
       }
     }
 
-    let organic = false;
-    if (!opened && rng() < clamp01(agent.baseEngagement * 0.45 * (0.5 + 0.5 * momentum) * (1 - 0.4 * fatigue))) {
-      organic = true;
+    // organic phone use during evening leisure (independent of notifications)
+    if (!opened && activity === "leisure" && rng() < 0.18 * agent.baseEngagement) {
+      opened = true;
+      sessions++;
+      chatting = rng() < 0.4;
+      if (chatting) conversations++;
     }
 
-    const engaged = opened || organic;
-    if (engaged) {
-      activeDays++;
-      momentum = clamp01(momentum + 0.03 * (1 - momentum));
-    } else {
-      momentum = clamp01(momentum - 0.06 * momentum);
-    }
-
-    const churn = logistic(-2.7 + 2.0 * agent.churnRisk + 1.8 * fatigue - 1.7 * momentum - 0.8 * ctx);
-    if (rng() < churn) active = false;
-
-    frames.push({ notified, opened, replied, engaged, active });
+    frames.push({ hour, activity, notified, opened, chatting, night });
   }
 
   return {
-    retained: frames[days - 1].active,
-    activeDays,
+    reEngaged,
     opened: everOpened,
-    replied: everReplied,
     conversations,
+    sessions,
     sentiment: sentiments.length ? mean(sentiments) : 0,
+    notifs,
+    rightTimeNotifs,
     frames,
   };
 }
 
-function aggregate(arm: Arm, outs: AgentOutcome[], days: number): ArmResult {
+function aggregate(arm: Arm, outs: AgentOutcome[]): ArmResult {
+  const totalNotifs = outs.reduce((s, o) => s + o.notifs, 0);
+  const rightTime = outs.reduce((s, o) => s + o.rightTimeNotifs, 0);
   return {
     arm,
     n: outs.length,
-    retention: mean(outs.map((o) => (o.retained ? 1 : 0))),
-    returnRate: mean(outs.map((o) => o.activeDays / days)),
+    reEngageRate: mean(outs.map((o) => (o.reEngaged ? 1 : 0))),
     conversationsPerUser: mean(outs.map((o) => o.conversations)),
+    rightTimeRate: totalNotifs ? rightTime / totalNotifs : 0,
+    sessionsPerUser: mean(outs.map((o) => o.sessions)),
     openRate: mean(outs.map((o) => (o.opened ? 1 : 0))),
     avgSentiment: mean(outs.map((o) => o.sentiment)),
   };
@@ -110,7 +96,7 @@ const VIVID = ["breakup", "grief_pet", "mercury_retro", "panic_interview", "satu
 function pickExamples(agents: Agent[], cOut: AgentOutcome[], vOut: AgentOutcome[], k = 4): Example[] {
   const order = agents.map((_, i) => i).sort((x, y) => {
     const vivid = (i: number) => { const r = VIVID.indexOf(agents[i].situationKey); return r < 0 ? 99 : r; };
-    const contrast = (i: number) => (vOut[i].retained && !cOut[i].retained ? -1 : 0) + (vOut[i].replied ? -0.5 : 0);
+    const contrast = (i: number) => (vOut[i].reEngaged && !cOut[i].reEngaged ? -1 : 0);
     return vivid(x) + contrast(x) - (vivid(y) + contrast(y));
   });
   const seen = new Set<string>();
@@ -122,7 +108,7 @@ function pickExamples(agents: Agent[], cOut: AgentOutcome[], vOut: AgentOutcome[
     out.push({
       name: a.name, topic: a.topic, label: a.label, chatLine: a.chatLine, usagePattern: a.usagePattern,
       control: controlNotification(a), variant: variantNotification(a),
-      controlRetained: cOut[i].retained, variantRetained: vOut[i].retained, variantReplied: vOut[i].replied,
+      controlReengaged: cOut[i].reEngaged, variantReengaged: vOut[i].reEngaged, variantReplied: vOut[i].conversations > 0,
     });
     if (out.length >= k) break;
   }
@@ -134,43 +120,37 @@ export interface RunOutput {
   viz: { control: AgentViz[]; variant: AgentViz[] };
 }
 
-export function runTest(scenario: string, agents: Agent[], days: number, salt: string): RunOutput {
-  const cOut: AgentOutcome[] = [];
-  const vOut: AgentOutcome[] = [];
-  for (const a of agents) {
-    cOut.push(simulateAgent(a, controlNotification(a), days, salt));
-    vOut.push(simulateAgent(a, variantNotification(a), days, salt));
-  }
+export function runTest(scenario: string, agents: Agent[], hours: number, salt: string): RunOutput {
+  const cOut = agents.map((a) => simulateAgent(a, controlNotification(a), hours, salt));
+  const vOut = agents.map((a) => simulateAgent(a, variantNotification(a), hours, salt));
 
-  const control = aggregate("control", cOut, days);
-  const variant = aggregate("variant", vOut, days);
-  const retentionLiftPct = control.retention > 0 ? ((variant.retention - control.retention) / control.retention) * 100 : 0;
-  const conversationLiftPct = control.conversationsPerUser > 0
-    ? ((variant.conversationsPerUser - control.conversationsPerUser) / control.conversationsPerUser) * 100
-    : 100;
+  const control = aggregate("control", cOut);
+  const variant = aggregate("variant", vOut);
+  const reEngageLiftPct = control.reEngageRate > 0 ? ((variant.reEngageRate - control.reEngageRate) / control.reEngageRate) * 100 : 100;
+  const conversationLiftPct = control.conversationsPerUser > 0 ? ((variant.conversationsPerUser - control.conversationsPerUser) / control.conversationsPerUser) * 100 : 100;
   const z = twoProportionZTest(
-    vOut.filter((o) => o.retained).length, vOut.length,
-    cOut.filter((o) => o.retained).length, cOut.length,
+    vOut.filter((o) => o.reEngaged).length, vOut.length,
+    cOut.filter((o) => o.reEngaged).length, cOut.length,
   );
 
-  const retentionCurve = Array.from({ length: days }, (_, d) => ({
-    day: d + 1,
-    control: mean(cOut.map((o) => (o.frames[d].active ? 1 : 0))),
-    variant: mean(vOut.map((o) => (o.frames[d].active ? 1 : 0))),
+  const engagementByHour = Array.from({ length: hours }, (_, h) => ({
+    hour: h,
+    control: mean(cOut.map((o) => (o.frames[h].opened ? 1 : 0))),
+    variant: mean(vOut.map((o) => (o.frames[h].opened ? 1 : 0))),
   }));
 
-  const toViz = (arm: Arm, outs: AgentOutcome[]): AgentViz[] =>
-    agents.map((a, i) => ({ id: a.id, name: a.name, topic: a.topic, label: a.label, usagePattern: a.usagePattern, frames: outs[i].frames, retained: outs[i].retained }));
+  const toViz = (outs: AgentOutcome[]): AgentViz[] =>
+    agents.map((a, i) => ({ id: a.id, name: a.name, topic: a.topic, label: a.label, usagePattern: a.usagePattern, frames: outs[i].frames, reEngaged: outs[i].reEngaged }));
 
   const result: TestResult = {
-    scenario, days, agentCount: agents.length, kpis: KPIS,
-    control, variant, retentionLiftPct, conversationLiftPct,
-    pValueRetention: z.pValue,
-    significant: z.pValue < 0.05 && variant.retention > control.retention,
-    winner: variant.retention >= control.retention ? "variant" : "control",
-    retentionCurve,
+    scenario, hours, agentCount: agents.length, kpis: KPIS,
+    control, variant, reEngageLiftPct, conversationLiftPct,
+    pValueReengage: z.pValue,
+    significant: z.pValue < 0.05 && variant.reEngageRate > control.reEngageRate,
+    winner: variant.reEngageRate >= control.reEngageRate ? "variant" : "control",
+    engagementByHour,
     examples: pickExamples(agents, cOut, vOut),
   };
 
-  return { result, viz: { control: toViz("control", cOut), variant: toViz("variant", vOut) } };
+  return { result, viz: { control: toViz(cOut), variant: toViz(vOut) } };
 }
