@@ -1,4 +1,5 @@
 # Sims
+<img width="1115" height="791" alt="image" src="https://github.com/user-attachments/assets/76901876-e079-427f-96f3-d1b27fd7f518" />
 
 A tiny **LLM swarm-simulation sandbox**. Seed a scenario, spawn a handful of agents with
 personas, let them react to each other over several rounds, then forecast the likely
