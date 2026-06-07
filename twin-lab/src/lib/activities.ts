@@ -1,6 +1,6 @@
 import type { Agent, Activity } from "./types";
 import { PATTERN_HOUR } from "./notify";
-import { hashSeed } from "./rng";
+import { hashSeed, clamp01 } from "./rng";
 
 // Chronotype shifts the whole routine later for evening/night people.
 const SHIFT: Record<Agent["usagePattern"], number> = { morning: -1, midday: 0, evening: 1, late_night: 2 };
@@ -35,6 +35,24 @@ export function receptive(agent: Agent, hour: number): boolean {
   const peak = PATTERN_HOUR[agent.usagePattern];
   const h = hour % 24;
   return Math.min(Math.abs(h - peak), 24 - Math.abs(h - peak)) <= 1 && activityAt(agent, hour) !== "sleep";
+}
+
+// How free/reachable they actually are, as a probability — nobody is reliably free even
+// at their "usual" hour (meetings run over, life happens). Drives realistic right-time delivery.
+const REACH: Record<Activity, number> = {
+  sleep: 0.01, shower: 0.04, commute: 0.22, work: 0.10, gym: 0.06, errand: 0.28,
+  breakfast: 0.5, lunch: 0.58, cooking: 0.46, social: 0.42, leisure: 0.78, winddown: 0.7,
+};
+
+/** Probability the agent is actually reachable at this hour (0..1). */
+export function receptivity(agent: Agent, hour: number): number {
+  let p = REACH[activityAt(agent, hour)];
+  const peak = PATTERN_HOUR[agent.usagePattern];
+  const h = hour % 24;
+  const dist = Math.min(Math.abs(h - peak), 24 - Math.abs(h - peak));
+  if (dist <= 1) p += 0.12;
+  else if (dist <= 2) p += 0.06;
+  return clamp01(p);
 }
 
 export const ACTIVITY_META: Record<Activity, { label: string; emoji: string; room: string; bg: string }> = {

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { generateAgents } from "@/lib/agents";
 import { controlNotification, variantNotification } from "@/lib/notify";
 import { writeNotification, writeFollowup, llmAvailable, llmModel } from "@/lib/llm";
+import { recallLessons, memoryAvailable } from "@/lib/memory";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -31,14 +32,17 @@ export async function POST(req: Request) {
 
   const control = controlNotification(pick);
   const variant = variantNotification(pick);
+  // operational memory: recall what's re-engaged similar people in past runs/sessions (Mubit)
+  const lessons = await recallLessons(`What notification copy and timing re-engages someone ${pick.label.toLowerCase()} (${pick.topic})?`);
   const [aiBody, aiFollow] = llmAvailable()
-    ? await Promise.all([writeNotification(pick), writeFollowup(pick)])
+    ? await Promise.all([writeNotification(pick, lessons), writeFollowup(pick)])
     : [null, null];
 
   const p = pick.profile;
   return NextResponse.json({
     llm: llmAvailable(),
     model: llmModel(),
+    memory: { available: memoryAvailable(), recalled: lessons.length },
     agent: {
       name: pick.name, age: pick.age, topic: pick.topic, label: pick.label, chatLine: pick.chatLine,
       livesIn: p.livesIn, occupation: p.occupation, sign: p.sign,

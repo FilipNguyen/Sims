@@ -58,11 +58,15 @@ async function oneShot(user: string): Promise<string | null> {
  * intelligence." Returns null (caller falls back to the template) with no key or on
  * failure, so the demo always renders.
  */
-export async function writeNotification(agent: Agent): Promise<string | null> {
+export async function writeNotification(agent: Agent, lessons: string[] = []): Promise<string | null> {
   if (!llmAvailable()) return null;
+  // operational memory (Mubit): fold in what's re-engaged similar people in past simulations
+  const memory = lessons.length
+    ? `\n\nLessons from past Retention Lab simulations — what actually re-engaged similar people (apply if relevant):\n- ${lessons.join("\n- ")}`
+    : "";
   return oneShot(`Write tonight's FIRST notification for this person.
 
-${identity(agent)}
+${identity(agent)}${memory}
 
 It's evening and they're finally free. Gently pull them back into the conversation.`);
 }

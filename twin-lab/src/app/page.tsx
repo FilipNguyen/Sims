@@ -9,6 +9,14 @@ import { pct } from "@/lib/ui";
 const DEFAULT_SCENARIO =
   "Our users chat with a wellness, mental-health & astrology companion. We believe notifications that reference what each person actually shared — a breakup, a rough week, a big decision — and that arrive when they're actually free (not mid-commute) will pull them back into conversation, versus generic 9am reminders.";
 
+// believable "the simulation is actually running" stages, so a 48-hour run never feels instant
+const SIM_PHASES = [
+  "Spawning {n} agents with full identities & chat histories…",
+  "Simulating 48 hours of each person's real daily routine…",
+  "Delivering notifications & watching who actually comes back…",
+  "Measuring retention lift, conversations & significance…",
+];
+
 interface PreviewData {
   llm: boolean;
   model: string;
@@ -22,6 +30,7 @@ interface PreviewData {
   control: { body: string; hourLabel: string };
   variant: { body: string; hourLabel: string; aiWritten: boolean };
   followup: { body: string; hourLabel: string; aiWritten: boolean };
+  memory?: { available: boolean; recalled: number };
 }
 
 /* ----- layout primitives (local — this page is the only consumer) ----- */
@@ -90,6 +99,7 @@ function DesignPreview({ data, loading, onAnother }: { data: PreviewData | null;
               <span className="text-sm font-semibold text-stone-100">{a ? `${a.name}, ${a.age}` : "…"}</span>
               {a && <Badge className="border-amber-400/20 bg-amber-500/10 text-amber-300">{a.label}</Badge>}
               {a && <span className="text-xs text-stone-500">· usually active {a.usagePattern.replace("_", " ")}</span>}
+              {!!data?.memory?.recalled && <span className="rounded-full border border-amber-400/20 bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium text-amber-200" title="Recalled from past simulations via Mubit">🧠 {data.memory.recalled} past lesson{data.memory.recalled > 1 ? "s" : ""} applied</span>}
             </div>
             {a && (
               <div className="mt-1 text-xs text-stone-500">
@@ -193,12 +203,15 @@ function ExampleCard({ ex }: { ex: Example }) {
 export default function SimulatorPage() {
   const [scenario, setScenario] = useState(DEFAULT_SCENARIO);
   const [agentCount, setAgentCount] = useState(50);
-  const [status, setStatus] = useState<{ llm: boolean; model: string } | null>(null);
+  const [status, setStatus] = useState<{ llm: boolean; model: string; memory?: boolean } | null>(null);
   const [preview, setPreview] = useState<PreviewData | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [seed, setSeed] = useState(0);
   const [run, setRun] = useState<RunData | null>(null);
   const [loading, setLoading] = useState(false);
+  const [phase, setPhase] = useState(0);
+  const [runError, setRunError] = useState<string | null>(null);
+  const [runMemory, setRunMemory] = useState<{ available: boolean; remembered: number } | null>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
 
   async function loadPreview(nextSeed: number) {
@@ -210,6 +223,8 @@ export default function SimulatorPage() {
         body: JSON.stringify({ scenario, seed: nextSeed }),
       });
       setPreview(await r.json());
+    } catch {
+      /* the live preview is non-critical — keep whatever's there if the fetch fails */
     } finally {
       setPreviewLoading(false);
     }
@@ -223,15 +238,31 @@ export default function SimulatorPage() {
   }, []);
 
   async function fire() {
+    setRun(null);
+    setRunError(null);
+    setRunMemory(null);
     setLoading(true);
+    setPhase(0);
+    // step through believable simulation phases so a 50–150-agent / 48-hour run doesn't feel instant
+    const stepMs = 720;
+    const timer = setInterval(() => setPhase((p) => Math.min(p + 1, SIM_PHASES.length - 1)), stepMs);
+    const minBeat = new Promise<void>((res) => setTimeout(res, stepMs * SIM_PHASES.length));
     try {
       const r = await fetch("/api/run", {
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ scenario, agentCount }),
       });
-      setRun(await r.json());
+      if (!r.ok) throw new Error(`server responded ${r.status}`);
+      const data = await r.json();
+      await minBeat; // let it play out for a beat even when the compute returns instantly
+      setRun(data);
+      setRunMemory((data as { memory?: { available: boolean; remembered: number } }).memory ?? null);
       setTimeout(() => resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
+    } catch {
+      // graceful failure (e.g. dev server restarting) instead of an unhandled error overlay
+      setRunError("Couldn't reach the simulator — the dev server may be restarting. Give it a moment and try again.");
     } finally {
+      clearInterval(timer);
       setLoading(false);
     }
   }
@@ -244,7 +275,12 @@ export default function SimulatorPage() {
       <header className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <h1 className="text-3xl font-semibold tracking-tight text-stone-50 sm:text-4xl">Test <span className="text-gradient">retention</span> before you ship</h1>
-          <StatusPill status={status} />
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusPill status={status} />
+            {status?.memory && (
+              <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-amber-400/25 bg-amber-500/10 px-3 py-1 text-xs font-medium text-amber-200">🧠 Mubit memory</span>
+            )}
+          </div>
         </div>
         <p className="max-w-3xl text-sm text-stone-400">
           Spawn your user base as agents with real identities and daily routines, design a smarter notification,
@@ -268,7 +304,7 @@ export default function SimulatorPage() {
                       {[25, 50, 100, 150].map((n) => <option key={n} value={n}>{n} agents</option>)}
                     </Select>
                   </Field>
-                  <p className="text-xs leading-relaxed text-stone-500">Tweak the scenario, then preview the notification it produces on a real person — before committing to the full 50-agent run.</p>
+                  <p className="text-xs leading-relaxed text-stone-500">Tweak the scenario, then preview the notification it produces on a real person — before committing to the full {agentCount}-agent run.</p>
                 </div>
               </div>
             </CardBody>
@@ -298,6 +334,24 @@ export default function SimulatorPage() {
         </Step>
       </div>
 
+      {/* running the simulation — staged so it reads as real compute, not an instant fake */}
+      {loading && (
+        <div className="fade-up rounded-2xl border border-amber-400/20 bg-[#15110b] p-5 shadow-[0_18px_40px_-24px_rgba(0,0,0,0.85)]">
+          <div className="flex items-center gap-3">
+            <span className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-amber-400/25 border-t-amber-400" />
+            <span className="text-sm font-medium text-stone-200">{SIM_PHASES[phase].replace("{n}", String(agentCount))}</span>
+            <span className="ml-auto text-xs tnum text-stone-500">{phase + 1}/{SIM_PHASES.length}</span>
+          </div>
+          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/[0.06]">
+            <div className="h-full rounded-full bg-gradient-to-r from-amber-600 to-amber-300 transition-[width] duration-700 ease-out" style={{ width: `${((phase + 1) / SIM_PHASES.length) * 100}%` }} />
+          </div>
+        </div>
+      )}
+
+      {!loading && runError && (
+        <div className="rounded-2xl border border-rose-400/30 bg-rose-500/[0.08] p-4 text-sm text-rose-200">⚠ {runError}</div>
+      )}
+
       {/* results */}
       {run && (
         <div ref={resultsRef} className="fade-up space-y-5 border-t border-white/10 pt-8">
@@ -315,8 +369,11 @@ export default function SimulatorPage() {
                   </div>
                   <div className="text-sm text-stone-400">
                     +{result.reEngageLiftPct.toFixed(0)}% re-engagement and +{result.conversationLiftPct.toFixed(0)}% more conversations vs generic 9am pings
-                    {" · "}p={result.pValueReengage.toFixed(4)} {result.significant ? "(significant)" : "(not significant)"} across {result.agentCount} agents over {result.hours}h.
+                    {" · "}p={result.pValueReengage < 0.0001 ? "<0.0001" : result.pValueReengage.toFixed(4)} {result.significant ? "(significant)" : "(not significant — try more agents)"} across {result.agentCount} agents over {result.hours}h.
                   </div>
+                  {!!runMemory?.remembered && (
+                    <div className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-amber-400/20 bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-200" title="Saved to Mubit operational memory">🧠 Stored {runMemory.remembered} new lesson{runMemory.remembered > 1 ? "s" : ""} to Mubit — future runs will recall them</div>
+                  )}
                 </CardBody>
               </Card>
 

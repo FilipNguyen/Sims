@@ -11,6 +11,8 @@ const nextConfig = {
   // fails on Vercel's subdirectory deploy. Pin tracing to this folder.
   experimental: {
     outputFileTracingRoot: __dirname,
+    // keep the Mubit SDK (ESM, server-only) out of the route bundle
+    serverComponentsExternalPackages: ["@mubit-ai/sdk"],
   },
 };
 

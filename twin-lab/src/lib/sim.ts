@@ -1,25 +1,69 @@
 import type { Agent, Arm, Notification, HourFrame, AgentOutcome, ArmResult, AgentViz, Example, TestResult } from "./types";
-import { seededRng, clamp01 } from "./rng";
+import { seededRng, clamp01, clamp } from "./rng";
 import { mean, twoProportionZTest } from "./stats";
 import { controlNotification, variantNotification } from "./notify";
-import { activityAt, receptive } from "./activities";
+import { activityAt, receptivity } from "./activities";
 
-const logistic = (x: number) => 1 / (1 + Math.exp(-x));
 const KPIS = ["Re-engagement rate", "Conversations", "Right-time delivery", "Sessions / user"];
 const FOLLOWUP_HOUR = 21; // a gentle evening check-in for anyone the app has reached
 
+/**
+ * One agent's 48 hours under a notification strategy. Behaviour is stochastic and emerges from the
+ * agent's own engagement / openness / churn-risk, so the aggregate metrics land in believable ranges
+ * (push open-rates are low; timing is good-but-imperfect; over-notifying causes fatigue; some users
+ * drift away no matter what). Re-engagement here means "a notification actually pulled them back."
+ */
 export function simulateAgent(agent: Agent, notif: Notification, hours: number, salt: string): AgentOutcome {
   const rng = seededRng(agent.id, notif.arm, salt);
-  const ctx = notif.contextual ? 1 : 0;
+  const ctx = notif.contextual;
+  const eng = agent.baseEngagement;
+  const open = agent.opennessToHelp;
+  const churn = agent.churnRisk;
 
   const frames: HourFrame[] = [];
   const sentiments: number[] = [];
-  let reEngaged = false;
-  let everOpened = false;
+  let reEngaged = false;   // a notification successfully pulled them back at least once
+  let everOpened = false;  // opened the app at all (notification or organic)
   let conversations = 0;
   let sessions = 0;
   let notifs = 0;
   let rightTimeNotifs = 0;
+  let fatigue = 0;         // accumulated annoyance — too many/badly-timed pings and they tune out
+
+  // A notification fires this hour. Returns whether it landed well, was opened, and led to a chat.
+  const deliver = (hour: number, isFollowup: boolean) => {
+    notifs++;
+    // Delivery timing: the smart system aims for a receptive moment (good, not perfect); the generic
+    // blast just fires at 9am and lands well only for whoever happens to be free then.
+    const well = ctx
+      ? rng() < clamp(0.5, 0.86, 0.62 + 0.18 * open + 0.08 * eng)
+      : rng() < receptivity(agent, hour);
+    if (well) rightTimeNotifs++;
+
+    // Per-notification open probability — push opens are low; contextual + well-timed does best.
+    let p = ctx ? (well ? 0.37 : 0.05) : (well ? 0.18 : 0.04);
+    if (isFollowup) p += 0.06;          // a softer re-touch on someone already warm
+    p += 0.24 * (eng - 0.5);            // engaged users open more
+    if (ctx) p += 0.16 * (open - 0.5);  // open-to-help users respond to relevance
+    p *= Math.max(0.18, 1 - fatigue);   // notification fatigue suppresses opens
+    p *= 1 - 0.5 * churn;               // churn-risk users are already drifting
+
+    let opened = false;
+    let chatting = false;
+    if (rng() < clamp01(p)) {
+      opened = true;
+      everOpened = true;
+      reEngaged = true;
+      sessions++;
+      let rp = ctx ? 0.48 + 0.3 * (open - 0.5) : 0.2; // reply rate once they're in the app
+      rp += 0.16 * (eng - 0.5);
+      if (rng() < clamp01(rp)) { chatting = true; conversations++; sentiments.push(0.72 + (ctx ? 0.22 : 0)); }
+      else sentiments.push(0.46 + (ctx ? 0.18 : 0));
+    }
+    // Fatigue: generic & mistimed pings annoy fastest; churn-prone users tire sooner.
+    fatigue = clamp01(fatigue + (ctx ? 0.05 : 0.13) + (well ? 0 : 0.05) + 0.08 * churn);
+    return { opened, chatting, isFollowup };
+  };
 
   for (let hour = 0; hour < hours; hour++) {
     const hod = hour % 24;
@@ -30,45 +74,22 @@ export function simulateAgent(agent: Agent, notif: Notification, hours: number, 
     let opened = false;
     let chatting = false;
 
-    const engage = (open: number, reply: number) => {
-      if (rng() < logistic(open)) {
-        opened = true;
-        everOpened = true;
-        reEngaged = true;
-        sessions++;
-        if (rng() < logistic(reply)) {
-          chatting = true;
-          conversations++;
-          sentiments.push(0.7 + 0.3 * ctx);
-        } else {
-          sentiments.push(0.45 + 0.2 * ctx);
-        }
-      }
-    };
-
     if (hod === notif.hourLocal) {
-      // the primary nudge — you can only re-engage someone who's reachable; then relevance decides
-      notified = true;
-      notifs++;
-      const free = receptive(agent, hour);
-      if (free) rightTimeNotifs++;
-      if (free) engage(-0.6 + 1.6 * agent.baseEngagement + 1.8 * ctx * agent.opennessToHelp + 0.9 * ctx, -0.5 + 2.2 * ctx * agent.opennessToHelp + 0.4);
+      const r = deliver(hour, false);
+      notified = true; opened = r.opened; chatting = r.chatting;
     } else if (ctx && hod === FOLLOWUP_HOUR && everOpened) {
-      // the intelligent, timed follow-up — only the contextual app remembers to check back
-      notified = true;
-      followup = true;
-      notifs++;
-      const free = receptive(agent, hour);
-      if (free) rightTimeNotifs++;
-      if (free) engage(-0.1 + 1.4 * agent.baseEngagement + 1.6 * agent.opennessToHelp + 0.6, -0.2 + 2.2 * agent.opennessToHelp);
+      const r = deliver(hour, true);
+      notified = true; followup = true; opened = r.opened; chatting = r.chatting;
     }
 
-    // organic phone use during evening leisure (independent of notifications)
-    if (!opened && (activity === "leisure" || activity === "winddown") && rng() < 0.16 * agent.baseEngagement) {
-      opened = true;
-      sessions++;
-      chatting = rng() < 0.4;
-      if (chatting) conversations++;
+    // Organic usage — engaged people open the app on their own in the evening, no nudge needed.
+    // This is identical pressure on both arms, so it doesn't bias the A/B; it just adds a realistic floor.
+    if (!opened && (activity === "leisure" || activity === "winddown" || activity === "social")) {
+      const op = 0.13 * (0.6 + eng) * (1 - 0.45 * churn);
+      if (rng() < op) {
+        opened = true; everOpened = true; sessions++;
+        if (rng() < 0.34) { chatting = true; conversations++; }
+      }
     }
 
     frames.push({ hour, activity, notified, followup, opened, chatting, night });
