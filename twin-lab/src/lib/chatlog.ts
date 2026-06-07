@@ -9,8 +9,15 @@ export interface ChatLine {
 export interface AgentChat {
   intro: ChatLine[];
   notif: string;
+  followup: string;
   reengage: ChatLine[];
 }
+
+const FOLLOWUP = [
+  "just circling back — hope this evening's been a little gentler on you. 💙",
+  "checking in. did today feel any lighter than this morning did?",
+  "thinking of you tonight. i'm here if the quiet got loud again.",
+];
 
 const BOT = [
   "That sounds really heavy. I'm here — want to tell me more?",
@@ -39,6 +46,7 @@ export function chatFor(agent: Agent): AgentChat {
       { who: "user", text: FOLLOW[(h >> 2) % FOLLOW.length] },
     ],
     notif: s.nudge(agent.name),
+    followup: `Hey ${agent.name} — ${FOLLOWUP[(h >> 4) % FOLLOWUP.length]}`,
     reengage: [
       { who: "bot", text: s.nudge(agent.name) },
       { who: "user", text: REENGAGE[(h >> 3) % REENGAGE.length] },

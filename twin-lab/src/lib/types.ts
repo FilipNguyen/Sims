@@ -14,6 +14,27 @@ export interface Situation {
   nudge: (name: string) => string;
 }
 
+export interface ChatTurn {
+  who: "user" | "bot";
+  text: string;
+}
+
+export type RelStatus = "single" | "dating" | "broke up" | "it's complicated" | "married";
+
+/** The intimate, identity-level data the app has accumulated on a user. */
+export interface Profile {
+  hometown: string;
+  livesIn: string;
+  occupation: string;
+  sign: string;
+  relationship: { status: RelStatus; partner?: string };
+  bestFriend: string;
+  family: string;
+  savedFacts: string[];
+  monthsOnApp: number;
+  messagesSaved: number;
+}
+
 export interface Agent {
   id: string;
   name: string;
@@ -26,6 +47,8 @@ export interface Agent {
   baseEngagement: number;
   churnRisk: number;
   opennessToHelp: number;
+  profile: Profile;
+  conversation: ChatTurn[];
 }
 
 export interface Notification {
@@ -36,17 +59,20 @@ export interface Notification {
   contextual: boolean;
 }
 
-/** What an agent is doing during a given hour. */
-export type Activity = "sleep" | "commute" | "work" | "meal" | "errand" | "leisure";
+/** What an agent is doing during a given hour — a realistic day in the life. */
+export type Activity =
+  | "sleep" | "shower" | "breakfast" | "commute" | "work" | "lunch"
+  | "gym" | "errand" | "cooking" | "social" | "leisure" | "winddown";
 
 /** One simulated hour for one agent — drives the life-cell animation. */
 export interface HourFrame {
-  hour: number;      // 0..47
+  hour: number;       // 0..47
   activity: Activity;
-  notified: boolean; // a notification was delivered this hour
-  opened: boolean;   // they opened the app
-  chatting: boolean; // they're in a back-and-forth with the app
-  night: boolean;    // night-time (for the day/night tint)
+  notified: boolean;  // a notification was delivered this hour
+  followup: boolean;  // this notification is a timed follow-up ("how did it go?")
+  opened: boolean;    // they opened the app
+  chatting: boolean;  // they're in a back-and-forth with the app
+  night: boolean;     // night-time (for the day/night tint)
 }
 
 export interface AgentOutcome {

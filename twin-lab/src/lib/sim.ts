@@ -6,6 +6,7 @@ import { activityAt, receptive } from "./activities";
 
 const logistic = (x: number) => 1 / (1 + Math.exp(-x));
 const KPIS = ["Re-engagement rate", "Conversations", "Right-time delivery", "Sessions / user"];
+const FOLLOWUP_HOUR = 21; // a gentle evening check-in for anyone the app has reached
 
 export function simulateAgent(agent: Agent, notif: Notification, hours: number, salt: string): AgentOutcome {
   const rng = seededRng(agent.id, notif.arm, salt);
@@ -25,43 +26,52 @@ export function simulateAgent(agent: Agent, notif: Notification, hours: number, 
     const activity = activityAt(agent, hour);
     const night = hod < 6 || hod >= 22;
     let notified = false;
+    let followup = false;
     let opened = false;
     let chatting = false;
 
+    const engage = (open: number, reply: number) => {
+      if (rng() < logistic(open)) {
+        opened = true;
+        everOpened = true;
+        reEngaged = true;
+        sessions++;
+        if (rng() < logistic(reply)) {
+          chatting = true;
+          conversations++;
+          sentiments.push(0.7 + 0.3 * ctx);
+        } else {
+          sentiments.push(0.45 + 0.2 * ctx);
+        }
+      }
+    };
+
     if (hod === notif.hourLocal) {
+      // the primary nudge — you can only re-engage someone who's reachable; then relevance decides
       notified = true;
       notifs++;
       const free = receptive(agent, hour);
       if (free) rightTimeNotifs++;
-      // You can only re-engage someone who's actually reachable. Then relevance decides.
-      if (free) {
-        const openLogit = -0.6 + 1.6 * agent.baseEngagement + 1.8 * ctx * agent.opennessToHelp + 0.9 * ctx;
-        if (rng() < logistic(openLogit)) {
-          opened = true;
-          everOpened = true;
-          reEngaged = true;
-          sessions++;
-          const replyLogit = -0.5 + 2.2 * ctx * agent.opennessToHelp + 0.4;
-          if (rng() < logistic(replyLogit)) {
-            chatting = true;
-            conversations++;
-            sentiments.push(0.7 + 0.3 * ctx);
-          } else {
-            sentiments.push(0.45 + 0.2 * ctx);
-          }
-        }
-      }
+      if (free) engage(-0.6 + 1.6 * agent.baseEngagement + 1.8 * ctx * agent.opennessToHelp + 0.9 * ctx, -0.5 + 2.2 * ctx * agent.opennessToHelp + 0.4);
+    } else if (ctx && hod === FOLLOWUP_HOUR && everOpened) {
+      // the intelligent, timed follow-up — only the contextual app remembers to check back
+      notified = true;
+      followup = true;
+      notifs++;
+      const free = receptive(agent, hour);
+      if (free) rightTimeNotifs++;
+      if (free) engage(-0.1 + 1.4 * agent.baseEngagement + 1.6 * agent.opennessToHelp + 0.6, -0.2 + 2.2 * agent.opennessToHelp);
     }
 
     // organic phone use during evening leisure (independent of notifications)
-    if (!opened && activity === "leisure" && rng() < 0.18 * agent.baseEngagement) {
+    if (!opened && (activity === "leisure" || activity === "winddown") && rng() < 0.16 * agent.baseEngagement) {
       opened = true;
       sessions++;
       chatting = rng() < 0.4;
       if (chatting) conversations++;
     }
 
-    frames.push({ hour, activity, notified, opened, chatting, night });
+    frames.push({ hour, activity, notified, followup, opened, chatting, night });
   }
 
   return {

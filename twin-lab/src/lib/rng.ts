@@ -1,3 +1,5 @@
+export type RNG = () => number;
+
 /** Mulberry32 PRNG: fast, tiny, deterministic. Returns a fn yielding [0,1). */
 export function mulberry32(seed: number): () => number {
   let a = seed >>> 0;

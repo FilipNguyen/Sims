@@ -72,9 +72,14 @@ export default function SimulatorPage() {
 
   return (
     <main className="mx-auto max-w-6xl space-y-6 p-6">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Notification A/B, simulated in seconds</h1>
-        <p className="text-sm text-neutral-600">Describe the scenario, spawn agents with real daily routines, and watch a contextual, well-timed notification pull people back into conversation — before testing on a single real user.</p>
+      <header className="space-y-2">
+        <h1 className="text-2xl font-semibold tracking-tight">Test retention before you ship — on simulated users</h1>
+        <p className="max-w-3xl text-sm text-neutral-600">Spawn your user base as agents with real identities and daily routines, design a smarter notification, and A/B it for retention in seconds. Notifications are just one tool — retention is the game.</p>
+        <div className="flex flex-wrap gap-2 text-xs text-neutral-500">
+          <span className="rounded-full bg-indigo-50 px-2.5 py-1 font-medium text-indigo-700">1 · Build your users</span>
+          <span className="rounded-full bg-violet-50 px-2.5 py-1 font-medium text-violet-700">2 · Design the notification</span>
+          <span className="rounded-full bg-emerald-50 px-2.5 py-1 font-medium text-emerald-700">3 · A/B for retention</span>
+        </div>
       </header>
 
       <Card>
